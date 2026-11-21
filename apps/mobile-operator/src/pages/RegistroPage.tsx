@@ -53,6 +53,17 @@ type CampoPresion = 'pCab' | 'pSep' | 'pCsg'
 /** Valores de partida cuando NO hay ninguna carga anterior del pozo. */
 const GAS_POR_DEFECTO: Record<CampoGas, string> = { pf: '0', hw: '0', tGas: '80', gg: '0.6' }
 
+/**
+ * AyS (%) de una lectura guardada, o undefined si no se conoce: el valor guardado (desde la 1.0.9) o, en las lecturas
+ * anteriores, el que se deduce de aysBls ÷ bpd. Una lectura con bpd = 0 y sin valor guardado NO informa el AyS (se
+ * devolvería 0 por falta de datos, no porque el análisis diera 0).
+ */
+function aysPctConocido(t: ILecturaTanque): number | undefined {
+  if (Number.isFinite(t.aysPct)) return t.aysPct as number
+  if (t.bpd > 0) return Math.round((t.aysBls / t.bpd) * 10000) / 100
+  return undefined
+}
+
 function tankFormInicial(): TankFormState {
   return { mf: '0', reductor: '0', aysPct: '0', dilDia: '0', trasegado: '0' }
 }
@@ -164,11 +175,32 @@ export default function RegistroPage() {
     [pozo, tankForms]
   )
 
+  // AyS (%) "sticky" (precarga): cada tanque muestra lo que el operador escribió; si no lo ha tocado, el AyS de la ÚLTIMA
+  // lectura que lo tenga (la de la hora anterior, o la del ciclo anterior en la primera lectura de un ciclo nuevo); si no hay
+  // ninguna, 0. Es editable: si hace un nuevo análisis de agua y sedimentos, lo cambia y ese valor queda para las siguientes.
+  const [aysEditado, setAysEditado] = useState<Record<string, string>>({})
+  const aysAnterior = (tankId: string): number | undefined => {
+    for (const l of cargasAnteriores) {
+      const t = l.tanques.find((x) => x.tanqueId === tankId)
+      const v = t ? aysPctConocido(t) : undefined
+      if (v !== undefined) return v
+    }
+    return undefined
+  }
+  const aysValor = (tankId: string): string => aysEditado[tankId] ?? (aysAnterior(tankId) !== undefined ? String(aysAnterior(tankId)) : '0')
+  const aysPrefill = (tankId: string): boolean => aysEditado[tankId] === undefined && aysAnterior(tankId) !== undefined
+
   function formDeTank(tankId: string): TankFormState {
-    return tankForms[tankId] ?? tankFormInicial()
+    return { ...(tankForms[tankId] ?? tankFormInicial()), aysPct: aysValor(tankId) }
   }
 
   function actualizarTank(tankId: string, campo: keyof TankFormState, valor: string) {
+    if (campo === 'aysPct') {
+      // El AyS no es una medida del tanque: se guarda aparte (sticky) y no marca el tanque como "tocado" para el balance.
+      setAysEditado((prev) => ({ ...prev, [tankId]: valor }))
+      setGuardadoOk(false)
+      return
+    }
     setTankForms((prev) => ({ ...prev, [tankId]: { ...formDeTank(tankId), [campo]: valor } }))
     setGuardadoOk(false)
   }
@@ -316,16 +348,14 @@ export default function RegistroPage() {
   // --- Última lectura: anular o corregir (control de errores de captura) ---
   const ultimaLectura: ILectura | undefined = lecturas[lecturas.length - 1]
   const nombresTanque = Object.fromEntries((pozo?.tanques ?? []).map((t) => [t.id, t.nombre]))
-  /** AyS (%) de una lectura: el guardado; las anteriores a la 1.0.9 no lo guardaron y se deduce de aysBls/bpd. */
-  const aysPctDe = (t: ILecturaTanque): number =>
-    Number.isFinite(t.aysPct) ? (t.aysPct as number) : t.bpd > 0 ? Math.round((t.aysBls / t.bpd) * 10000) / 100 : 0
 
   /** Carga el contenido de una lectura en el formulario, para corregirla. */
   function cargarEnFormulario(l: ILectura) {
     setTh(String(l.tanques[0]?.th ?? 1))
+    setAysEditado(Object.fromEntries(l.tanques.map((t) => [t.tanqueId, String(aysPctConocido(t) ?? 0)])))
     setTankForms(
       Object.fromEntries(
-        l.tanques.map((t) => [t.tanqueId, { mf: String(t.mf), reductor: '0', aysPct: String(aysPctDe(t)), dilDia: '0', trasegado: String(t.trasegado ?? 0) }])
+        l.tanques.map((t) => [t.tanqueId, { mf: String(t.mf), reductor: '0', aysPct: String(aysPctConocido(t) ?? 0), dilDia: '0', trasegado: String(t.trasegado ?? 0) }])
       )
     )
     if (l.gas) setGasEditado({ pf: String(l.gas.pf), hw: String(l.gas.hw), tGas: String(l.gas.tGas), gg: String(l.gas.gg) })
@@ -621,8 +651,12 @@ export default function RegistroPage() {
                   <input
                     type="number" step="0.1" value={form.aysPct}
                     onChange={(e) => actualizarTank(tank.id, 'aysPct', e.target.value)}
+                    data-prefill={aysPrefill(tank.id)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white"
                   />
+                  {aysPrefill(tank.id) && (
+                    <p className="text-xs text-slate-500 mt-1">De la lectura anterior; cámbialo si hiciste un nuevo análisis.</p>
+                  )}
                 </div>
               </div>
 
