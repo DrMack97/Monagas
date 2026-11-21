@@ -231,13 +231,17 @@ export default function RegistroPage() {
         trasegado: parseFloat(form.trasegado) || 0,
       }
       try {
-        return { tank, resultado: calcTanque(input) }
+        // `resultado` (con trasegado) es lo que se GUARDA y se promedia: la producción real del intervalo incluye lo que se
+        // llevó el vacuum. `resultadoNivel` (sin trasegado) es lo que se MUESTRA en la tarjeta: el campo Trasegado no debe
+        // mover el BPD que se ve (requisito del cliente); su efecto se ve aparte, en "BPD con trasegado".
+        return { tank, resultado: calcTanque(input), resultadoNivel: calcTanque({ ...input, trasegado: 0 }) }
       } catch {
-        return { tank, resultado: null }
+        return { tank, resultado: null, resultadoNivel: null }
       }
     })
+    // aysEditado/lecturas/previas: el AyS (sticky) ya no vive en tankForms, y el cálculo debe seguirlo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pozo, tankForms, th, miPorTanque])
+  }, [pozo, tankForms, aysEditado, lecturas, previas, th, miPorTanque])
 
   // Alerta de balance de masas (preventiva, NO bloqueante): Desplazamiento − Trasegado − Existente = 0, por tanque.
   // Se calcula con las lecturas guardadas MÁS lo que se está escribiendo (solo los tanques que el operador ya tocó;
@@ -616,7 +620,7 @@ export default function RegistroPage() {
           />
         </div>
 
-        {resultadosPorTank.map(({ tank, resultado }) => {
+        {resultadosPorTank.map(({ tank, resultado, resultadoNivel }) => {
           const form = formDeTank(tank.id)
           const avisos = avisosDeTanque(tank.id)
           const nivelBalance = balance.tanques.find((t) => t.tanqueId === tank.id)?.nivel ?? 'OK'
@@ -693,11 +697,19 @@ export default function RegistroPage() {
                 </div>
               )}
 
-              {resultado && (
-                <div className="grid grid-cols-2 gap-2 text-xs text-slate-400 pt-2 border-t border-slate-800">
-                  <span>BPD: <span className="text-white font-mono">{resultado.bpd.toFixed(2)}</span></span>
-                  {zonaCaps.netosEnLecturas && (
-                    <span>Netos: <span className="text-white font-mono">{resultado.netos.toFixed(2)}</span></span>
+              {resultado && resultadoNivel && (
+                <div className="text-xs text-slate-400 pt-2 border-t border-slate-800 space-y-1">
+                  {/* BPD por nivel: NO cambia al escribir Trasegado */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <span>BPD: <span className="text-white font-mono">{resultadoNivel.bpd.toFixed(2)}</span></span>
+                    {zonaCaps.netosEnLecturas && (
+                      <span>Netos: <span className="text-white font-mono">{resultadoNivel.netos.toFixed(2)}</span></span>
+                    )}
+                  </div>
+                  {(parseFloat(form.trasegado) || 0) > 0 && (
+                    <p data-testid={`bpd-trasegado-${tank.id}`}>
+                      BPD con trasegado (el que se guarda): <span className="text-slate-300 font-mono">{resultado.bpd.toFixed(2)}</span>
+                    </p>
                   )}
                 </div>
               )}
