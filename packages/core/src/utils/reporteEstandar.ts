@@ -1,8 +1,8 @@
 // packages/core/src/utils/reporteEstandar.ts
 //
 // Reporte operacional estándar de Well Testing (Informe Técnico Willytank, 04/11/2026, sección 2).
-// Una sola fuente de verdad: la estructura se construye aquí y de ella salen el texto de WhatsApp y
-// la hoja "Resumen" del Excel, para que los dos canales nunca difieran.
+// Los valores derivados (derivar) son una sola fuente para el Excel (construirReporteEstandar) y el texto de WhatsApp
+// (construirTextoWhatsApp, con la plantilla exacta que pide PDVSA).
 //
 // Reglas de contenido:
 //  - Hora del encabezado: hora entera más cercana (no el minuto real).
@@ -79,7 +79,8 @@ function aDate(d: Date | { toDate(): Date } | undefined): Date | undefined {
   return d instanceof Date ? d : typeof d.toDate === 'function' ? d.toDate() : new Date(d as unknown as string)
 }
 
-export function construirReporteEstandar(datos: DatosReporteEstandar): ReporteEstandar {
+/** Valores que se derivan de lo capturado; los comparten el reporte estándar (Excel) y el texto de WhatsApp. */
+function derivar(datos: DatosReporteEstandar) {
   const { pozo, reporte, resultados, lecturas, ahora } = datos
   const ultima = lecturas[lecturas.length - 1]
   const horaReporte = redondearAHoraEntera(ahora)
@@ -118,6 +119,18 @@ export function construirReporteEstandar(datos: DatosReporteEstandar): ReporteEs
     : resultados.qgPromedio > 0
     ? `${fijo(resultados.qgPromedio, 2)} MMSCFD`
     : NA
+
+  return {
+    pozo, reporte, ultima, horaReporte, alineacion, culminacion, bph, bpd, bsw, tanquesPozo, volumenTanques, existencia,
+    trasegable, totalTrasegado, despachado, viajes, totalViajes24h, qgTexto, qg: ultima?.gas ? ultima.gas.qg : resultados.qgPromedio > 0 ? resultados.qgPromedio : undefined,
+  }
+}
+
+export function construirReporteEstandar(datos: DatosReporteEstandar): ReporteEstandar {
+  const {
+    pozo, reporte, ultima, horaReporte, alineacion, culminacion, bph, bpd, bsw, tanquesPozo, volumenTanques, existencia,
+    trasegable, totalTrasegado, despachado, viajes, totalViajes24h, qgTexto,
+  } = derivar(datos)
 
   // Atajo: una fila de uno o varios pares etiqueta/valor
   const f = (...pares: [string, string][]): FilaReporte => ({ pares })
@@ -209,7 +222,7 @@ export function construirReporteEstandar(datos: DatosReporteEstandar): ReporteEs
           pares: [['Viajes Vacuum (Últimas 24 Hrs)', dosDigitos(viajes.length)]],
           detalle: viajes.map((v, i) => {
             const fh = aDate(v.fechaHora)
-            return `${ordinal(i + 1)} Viaje: [${fh ? `${fecha(fh)} - ${hora(fh)} Hrs` : NA}] | Chófer: ${texto(v.chofer)} | Vol: ${trim(v.volumen)} Bls | Destino: ${texto(v.destino)}`
+            return `${ordinal(i + 1)} Viaje: [${fh ? `${fecha(fh)} - ${hora(fh)} Hrs` : NA}] | Empresa: ${texto(v.empresa)} | Chófer: ${texto(v.chofer)} | Vol: ${trim(v.volumen)} Bls | Destino: ${texto(v.destino)}`
           }),
         },
         f(['Total Trasegado (24 Hrs)', viajes.length > 0 ? `${trim(totalViajes24h)} BLS` : NA]),
@@ -220,22 +233,92 @@ export function construirReporteEstandar(datos: DatosReporteEstandar): ReporteEs
   return { gerencia: 'GERENCIA DE PRODUCCIÓN DIV PDM', titulo: 'REPORTE OPERACIONES DE WT', secciones }
 }
 
-/** Texto para WhatsApp (negritas con *...*). */
-export function reporteAWhatsApp(r: ReporteEstandar): string {
-  const lineas: string[] = [`*${r.gerencia}*`, `*${r.titulo}*`, '']
-  for (const s of r.secciones) {
-    if (s.titulo) {
-      lineas.push(`*${s.titulo}:*`)
-      for (const fila of s.filas) {
-        lineas.push(`• ${fila.pares.map(([e, v]) => `${e}: ${v}`).join(' | ')}`)
-        for (const d of fila.detalle ?? []) lineas.push(`   - ${d}`)
-      }
-    } else {
-      for (const fila of s.filas) lineas.push(fila.pares.map(([e, v]) => `*${e}:* ${v}`).join(' '))
-    }
-    lineas.push('')
+/**
+ * Texto para WhatsApp (reporte a PDVSA): sigue la plantilla EXACTA que pide el cliente (2026-11-23). Regla de la plantilla:
+ * si la información que cubre una etiqueta no existe, la etiqueta se queda en blanco (sin "—", sin unidad y sin valor inventado).
+ * Sin negritas: la plantilla es texto plano con viñetas "·".
+ */
+export function construirTextoWhatsApp(datos: DatosReporteEstandar): string {
+  const d = derivar(datos)
+  const { pozo, reporte, ultima } = d
+  const blanco = (s: string | undefined): string => (s && s.trim() ? s.trim() : '')
+  /** "Etiqueta: valor unidad"; sin valor, solo "Etiqueta:". */
+  const l = (etiqueta: string, valor: string, unidad = '', sep = ': '): string =>
+    valor === '' ? `${etiqueta.trimEnd()}${sep.trimEnd()}` : `${etiqueta}${sep}${valor}${unidad}`
+  const vi = (etiqueta: string, valor: string, unidad = ''): string => '· ' + l(etiqueta, valor, unidad)
+  const num = (n: number | undefined, f: (x: number) => string): string => (n === undefined || !Number.isFinite(n) ? '' : f(n))
+  const gas = ultima?.gas
+  const hayCaudal = d.bpd > 0
+
+  const lineas: string[] = [
+    'GERENCIA DE PRODUCCIÓN DIV PDM',
+    'REPORTE OPERACIONES DE WT',
+    l('EMPRESA', blanco(pozo.empresa)),
+    l('Equipo', blanco(pozo.equipo), '', ' : '),
+    l('Pozo', blanco(pozo.nombre)),
+    l('Fecha', fecha(d.horaReporte)),
+    l('Hora', `${hora(d.horaReporte)} Hrs`),
+    '',
+    'Supv.Produccion PDVSA',
+    l('Diurno', blanco(reporte.supervisorPDVSA)),
+    l('Nocturno', blanco(reporte.supervisorPDVSANocturno)),
+    '',
+    'Supv. Well Testing :',
+    l('Diurno', blanco(reporte.cuadrillaDiurno)),
+    l('Nocturno', blanco(reporte.cuadrillaNocturno)),
+    '',
+    l('Fecha Inicio de Well de Testing', d.alineacion ? fecha(d.alineacion) : ''),
+    l('Fecha de Culminación', d.culminacion ? fecha(d.culminacion) : ''),
+    '',
+    l('Actual', blanco(reporte.estadoActual)),
+    l('ASUNTO', blanco(reporte.asunto)),
+    l('Plan', blanco(reporte.plan)),
+    '',
+    'Parametros:',
+    vi('P.Cab', num(ultima?.operativos.pCab, (n) => trim(n, 1)), ' PSI'),
+    vi('Red', blanco(pozo.reductorPulgadas)),
+    vi('P.Sep', num(ultima?.operativos.pSep, (n) => trim(n, 1)), ' PSI'),
+    vi('Bph', hayCaudal ? trim(d.bph) : '', ' bls'),
+    vi('Bpd', hayCaudal ? trim(d.bpd) : '', ' bls'),
+    vi('T.Desp general', num(d.despachado, (n) => fijo(n, 2)), ' bls'),
+    '',
+    'Caudal De Gas:',
+    vi('Meter Run', pozo.meterRun ? `${fijo(pozo.meterRun, 3)}"` : ''),
+    vi('Placa Orificio', pozo.diamOrif ? `${fijo(pozo.diamOrif, 3)}"` : ''),
+    vi('P. Estática', num(gas?.pf, (n) => trim(n, 1)), ' PSI'),
+    vi('Dif', num(gas?.hw, (n) => trim(n, 2)), ' inH2O'),
+    vi('GE', num(gas?.gg, (n) => fijo(n, 2))),
+    vi('QG', num(d.qg, (n) => fijo(n, 2)), ' MMSCFD'),
+    vi('API', reporte.tipoFluido ? trim(reporte.tipoFluido.api, 1) : '', '°'),
+    vi('BSW', hayCaudal ? trim(d.bsw, 1) : '', ' %H2o'),
+    '',
+    'Tanques:',
+    ...d.tanquesPozo.map((_, i) => vi(`Tanque #${i + 1}`, num(d.volumenTanques[i], (n) => trim(n)), ' Bls')),
+    vi('T.Existente', num(d.existencia, (n) => trim(n)), ' Bls'),
+    vi('T.Trasegable', num(d.trasegable, (n) => trim(n)), ' Bls'),
+    vi('T/Trasegado', num(d.totalTrasegado, (n) => fijo(n, 2)), ' Bls'),
+    '',
+    vi('Nivel de celler', num(reporte.nivelCellar, (n) => trim(n, 0)), '%'),
+    vi('Total de Viajes Vacuum', reporte.viajesVacuum !== undefined ? String(reporte.viajesVacuum) : ''),
+    vi('Viaje de Vacuum en 24 horas', d.viajes.length > 0 ? dosDigitos(d.viajes.length) : ''),
+  ]
+
+  // Los tres bloques de viaje de la plantilla salen siempre (vacíos si no hubo); si hubo más de tres, se siguen.
+  const bloques = Math.max(3, d.viajes.length)
+  for (let i = 0; i < bloques; i++) {
+    const v = d.viajes[i]
+    const fh = v ? aDate(v.fechaHora) : undefined
+    lineas.push(
+      '',
+      `${ordinal(i + 1)}. Viaje:`,
+      vi('Fecha', fh ? fecha(fh) : ''),
+      vi('Hora', fh ? `${hora(fh)} Hrs` : ''),
+      vi('Empresa', blanco(v?.empresa)),
+      vi('Chófer', blanco(v?.chofer)),
+      vi('BLS', v && v.volumen > 0 ? trim(v.volumen) : '', ' bls'),
+      vi('Destino', blanco(v?.destino))
+    )
   }
-  while (lineas[lineas.length - 1] === '') lineas.pop()
   return lineas.join('\n')
 }
 

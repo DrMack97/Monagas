@@ -2,7 +2,7 @@
 // Caso de oro: el ejemplo del propio informe (SBC-61 L, 04/11/2026 08:00) debe salir línea por línea.
 
 import { describe, it, expect } from 'vitest'
-import { construirReporteEstandar, reporteAWhatsApp, reporteAFilasExcel } from '../src/utils/reporteEstandar.js'
+import { construirReporteEstandar, construirTextoWhatsApp, reporteAFilasExcel } from '../src/utils/reporteEstandar.js'
 import type { DatosReporteEstandar } from '../src/utils/reporteEstandar.js'
 
 function datosEjemplo(): DatosReporteEstandar {
@@ -47,170 +47,223 @@ function datosEjemplo(): DatosReporteEstandar {
       resumenTanques: { existencia: 117, trasegable: 117, totalTrasegado: 2542.92 },
       nivelCellar: 70,
       viajesVacuum: 22,
-      viajesVacuum24h: [{ fechaHora: new Date(2026, 10, 3, 9, 5), chofer: 'Rodolfo Rivas', volumen: 120.9, destino: 'E/F Santa Bárbara' }],
+      viajesVacuum24h: [{ fechaHora: new Date(2026, 10, 3, 9, 5), empresa: 'Transporte Maturín', chofer: 'Rodolfo Rivas', volumen: 120.9, destino: 'E/F Santa Bárbara' }],
     },
   }
 }
 
-describe('reporte estándar de WhatsApp — ejemplo del Informe Técnico', () => {
-  const texto = reporteAWhatsApp(construirReporteEstandar(datosEjemplo()))
-  const lineas = texto.split('\n')
+// Plantilla EXACTA del reporte a PDVSA (pedido del cliente, 2026-11-23). Texto plano, viñetas "·", sin negritas.
+const ESPERADO_EJEMPLO = [
+  'GERENCIA DE PRODUCCIÓN DIV PDM',
+  'REPORTE OPERACIONES DE WT',
+  'EMPRESA: DSI',
+  'Equipo : Well Testing 1440',
+  'Pozo: SBC-61 L',
+  'Fecha: 04/11/2026',
+  'Hora: 08:00 Hrs',
+  '',
+  'Supv.Produccion PDVSA',
+  'Diurno: Nelson Fajardo',
+  'Nocturno:',
+  '',
+  'Supv. Well Testing :',
+  'Diurno: Luis Idrogo',
+  'Nocturno: Pedro Vargas',
+  '',
+  'Fecha Inicio de Well de Testing: 09/10/2026',
+  'Fecha de Culminación:',
+  '',
+  'Actual: Pozo fluyendo a través del SWT en superficie y quema de gas en sitio.',
+  'ASUNTO: Inicia prueba de producción a las 09:00 am por orden del representante del cliente.',
+  'Plan: Evaluar comportamiento operacional de pozo con unidad WT.',
+  '',
+  'Parametros:',
+  '· P.Cab: 540 PSI',
+  '· Red: 1"',
+  '· P.Sep: 300 PSI',
+  '· Bph: 5.2 bls',
+  '· Bpd: 124.8 bls',
+  '· T.Desp general: 2,659.92 bls',
+  '',
+  'Caudal De Gas:',
+  '· Meter Run: 3.826"',
+  '· Placa Orificio: 3.250"',
+  '· P. Estática: 300 PSI',
+  '· Dif: 43.56 inH2O',
+  '· GE: 0.72',
+  '· QG: 9.80 MMSCFD',
+  '· API: 38.6°',
+  '· BSW: 22 %H2o',
+  '',
+  'Tanques:',
+  '· Tanque #1: 0 Bls',
+  '· Tanque #2: 117 Bls',
+  '· T.Existente: 117 Bls',
+  '· T.Trasegable: 117 Bls',
+  '· T/Trasegado: 2,542.92 Bls',
+  '',
+  '· Nivel de celler: 70%',
+  '· Total de Viajes Vacuum: 22',
+  '· Viaje de Vacuum en 24 horas: 01',
+  '',
+  '1er. Viaje:',
+  '· Fecha: 03/11/2026',
+  '· Hora: 09:05 Hrs',
+  '· Empresa: Transporte Maturín',
+  '· Chófer: Rodolfo Rivas',
+  '· BLS: 120.9 bls',
+  '· Destino: E/F Santa Bárbara',
+  '',
+  '2do. Viaje:',
+  '· Fecha:',
+  '· Hora:',
+  '· Empresa:',
+  '· Chófer:',
+  '· BLS:',
+  '· Destino:',
+  '',
+  '3er. Viaje:',
+  '· Fecha:',
+  '· Hora:',
+  '· Empresa:',
+  '· Chófer:',
+  '· BLS:',
+  '· Destino:',
+].join('\n')
 
-  it('encabezado', () => {
-    expect(lineas.slice(0, 2)).toEqual(['*GERENCIA DE PRODUCCIÓN DIV PDM*', '*REPORTE OPERACIONES DE WT*'])
-    for (const l of [
-      '*EMPRESA:* DSI',
-      '*Equipo:* Well Testing 1440',
-      '*Pozo:* SBC-61 L',
-      '*Fecha:* 04/11/2026',
-      '*Hora:* 08:00 Hrs',
-    ]) expect(lineas).toContain(l)
+describe('texto de WhatsApp — plantilla exacta de PDVSA (ejemplo del Informe Técnico)', () => {
+  it('sale línea por línea igual a la plantilla, con los 3 bloques de viaje', () => {
+    expect(construirTextoWhatsApp(datosEjemplo())).toBe(ESPERADO_EJEMPLO)
   })
 
-  it('supervisores diurno/nocturno', () => {
-    expect(lineas).toContain('*Supv. Producción PDVSA:*')
-    expect(lineas).toContain('• Diurno: Nelson Fajardo')
-    expect(lineas).toContain('• Nocturno: —') // PDVSA nocturno sin cargar
-    expect(lineas).toContain('*Supv. Well Testing (DSI):*')
-    expect(lineas).toContain('• Diurno: Luis Idrogo')
-    expect(lineas).toContain('• Nocturno: Pedro Vargas')
+  it('NO incluye las alertas operativas ni negritas de WhatsApp (*)', () => {
+    const t = construirTextoWhatsApp(datosEjemplo())
+    expect(t).not.toMatch(/alerta|excede el resorte/i)
+    expect(t).not.toContain('*')
   })
 
-  it('fechas, estatus, asunto y plan', () => {
-    for (const l of [
-      '*Fecha Inicio Well Testing:* 09/10/2026',
-      '*Fecha Culminación:* En progreso',
-      '*ESTATUS ACTUAL:* Pozo fluyendo a través del SWT en superficie y quema de gas en sitio.',
-      '*ASUNTO:* Inicia prueba de producción a las 09:00 am por orden del representante del cliente.',
-      '*PLAN:* Evaluar comportamiento operacional de pozo con unidad WT.',
-    ]) expect(lineas).toContain(l)
-  })
-
-  it('parámetros de operación', () => {
-    expect(lineas).toContain('*PARÁMETROS DE OPERACIÓN:*')
-    expect(lineas).toContain('• P.Cab: 540 PSI | Red: 1" | P.Sep: 300 PSI')
-    expect(lineas).toContain('• Caudal Líquido: 5.2 BPH | 124.8 BPD')
-    expect(lineas).toContain('• Total Despachado General: 2,659.92 Bls') // 2,542.92 trasegado + 117 existencia
-  })
-
-  it('medición y caudal de gas (Qg en MMSCFD)', () => {
-    expect(lineas).toContain('*MEDICIÓN Y CAUDAL DE GAS:*')
-    expect(lineas).toContain('• Meter Run: 3.826" | Placa Orificio: 3.250"')
-    expect(lineas).toContain('• P. Estática: 300 PSI | P. Diferencial: 43.56 inH2O')
-    expect(lineas).toContain('• GE Gas: 0.72 | T. Gas: 130 °F')
-    expect(lineas).toContain('• Caudal de Gas (Qg): 9.80 MMSCFD')
-    expect(lineas).toContain('• Calidad: 38.6 °API | BSW: 22% H2O')
-  })
-
-  it('estatus de tanques (existencia = medida final × factor tanque)', () => {
-    expect(lineas).toContain('*ESTATUS DE TANQUES DE ALMACENAMIENTO:*')
-    expect(lineas).toContain('• Tanque #1: 0 Bls | Tanque #2: 117 Bls')
-    expect(lineas).toContain('• Existencia Total: 117 Bls | Total Trasegable: 117 Bls')
-    expect(lineas).toContain('• Total Trasegado Acumulado: 2,542.92 Bls')
-  })
-
-  it('control de vacuum: el viaje va bajo el conteo y el total de 24 h al final', () => {
-    expect(lineas).toContain('*CONTROL DE VACUUM Y DISPOSICIÓN:*')
-    const i = lineas.indexOf('• Viajes Vacuum (Últimas 24 Hrs): 01')
-    expect(i).toBeGreaterThan(-1)
-    expect(lineas[i + 1]).toBe('   - 1er Viaje: [03/11/2026 - 09:05 Hrs] | Chófer: Rodolfo Rivas | Vol: 120.9 Bls | Destino: E/F Santa Bárbara')
-    expect(lineas[i + 2]).toBe('• Total Trasegado (24 Hrs): 120.9 BLS')
-    expect(lineas).toContain('• Nivel de Celler: 70%')
-    expect(lineas).toContain('• Total Viajes Vacuum Acumulados: 22')
-  })
-
-  it('NO incluye las alertas operativas', () => {
-    expect(texto).not.toMatch(/alerta|excede el resorte/i)
+  it('las etiquetas conservan la ortografía de la plantilla (espacios y mayúsculas incluidos)', () => {
+    const lineas = construirTextoWhatsApp(datosEjemplo()).split('\n')
+    for (const l of ['Equipo : Well Testing 1440', 'Supv.Produccion PDVSA', 'Supv. Well Testing :', 'Parametros:', 'Caudal De Gas:', 'Tanques:']) {
+      expect(lineas).toContain(l)
+    }
   })
 })
 
-describe('reporte estándar — datos faltantes y variantes', () => {
-  it('sin dato → "—" (no inventa), culminación → "En progreso"', () => {
+describe('texto de WhatsApp — si la información no existe, la etiqueta queda en blanco', () => {
+  const vacio = () => {
     const d = datosEjemplo()
     d.lecturas = []
     d.reporte = {}
-    d.pozo = { ...d.pozo, reductorPulgadas: undefined, meterRun: undefined, diamOrif: undefined }
+    d.pozo = { ...d.pozo, empresa: undefined, equipo: undefined, reductorPulgadas: undefined, meterRun: undefined, diamOrif: undefined }
     d.resultados = { proyeccion24H: 0, bpdPromedio: 0, aysBls: 0, qgPromedio: 0 }
-    const t = reporteAWhatsApp(construirReporteEstandar(d))
-    expect(t).toContain('• P.Cab: — | Red: — | P.Sep: —')
-    expect(t).toContain('• Total Despachado General: —')
-    expect(t).toContain('• Meter Run: — | Placa Orificio: —')
-    expect(t).toContain('• Caudal de Gas (Qg): —')
-    expect(t).toContain('• Tanque #1: — | Tanque #2: —')
-    expect(t).toContain('*Fecha Culminación:* En progreso')
-    expect(t).toContain('• Viajes Vacuum (Últimas 24 Hrs): 00')
-    expect(t).toContain('• Total Trasegado (24 Hrs): —')
+    return d
+  }
+
+  it('sin datos: etiquetas sin valor, sin unidad, sin "—" y sin ceros inventados', () => {
+    const t = construirTextoWhatsApp(vacio())
+    const lineas = t.split('\n')
+    for (const l of [
+      'EMPRESA:', 'Equipo :', 'Diurno:', 'Nocturno:', 'Fecha Inicio de Well de Testing:', 'Fecha de Culminación:', 'Actual:', 'ASUNTO:', 'Plan:',
+      '· P.Cab:', '· Red:', '· P.Sep:', '· Bph:', '· Bpd:', '· T.Desp general:', '· Meter Run:', '· Placa Orificio:', '· P. Estática:', '· Dif:',
+      '· GE:', '· QG:', '· API:', '· BSW:', '· Tanque #1:', '· Tanque #2:', '· T.Existente:', '· T.Trasegable:', '· T/Trasegado:',
+      '· Nivel de celler:', '· Total de Viajes Vacuum:', '· Viaje de Vacuum en 24 horas:',
+    ]) expect(lineas).toContain(l)
+    expect(t).not.toContain('—')
+    expect(t).not.toMatch(/PSI|bls|Bls|MMSCFD|inH2O|%H2o|°/) // ninguna unidad suelta
   })
 
-  it('existencia total = suma de tanques si no se digitó el resumen', () => {
+  it('siguen saliendo el pozo, la fecha y la hora del reporte', () => {
+    const lineas = construirTextoWhatsApp(vacio()).split('\n')
+    expect(lineas).toContain('Pozo: SBC-61 L')
+    expect(lineas).toContain('Fecha: 04/11/2026')
+    expect(lineas).toContain('Hora: 08:00 Hrs')
+  })
+
+  it('sin Bpd no se inventa un BSW de 0', () => {
+    expect(construirTextoWhatsApp(vacio()).split('\n')).toContain('· BSW:')
+  })
+
+  it('un viaje con datos parciales deja en blanco lo que falta', () => {
     const d = datosEjemplo()
-    d.reporte = { ...d.reporte, resumenTanques: undefined }
-    const t = reporteAWhatsApp(construirReporteEstandar(d))
-    expect(t).toContain('• Existencia Total: 117 Bls | Total Trasegable: —')
-    expect(t).toContain('• Total Trasegado Acumulado: —')
-    expect(t).toContain('• Total Despachado General: —') // sin trasegado acumulado no se puede sumar
+    d.reporte = { ...d.reporte, viajesVacuum24h: [{ fechaHora: new Date(2026, 10, 3, 9, 5), chofer: 'Rodolfo Rivas', volumen: 0, destino: '' }] }
+    const lineas = construirTextoWhatsApp(d).split('\n')
+    const i = lineas.indexOf('1er. Viaje:')
+    expect(lineas.slice(i + 1, i + 7)).toEqual(['· Fecha: 03/11/2026', '· Hora: 09:05 Hrs', '· Empresa:', '· Chófer: Rodolfo Rivas', '· BLS:', '· Destino:'])
   })
+})
 
-  it('varios viajes: ordinales y total de 24 h sumado', () => {
+describe('texto de WhatsApp — variantes', () => {
+  it('más de tres viajes: los bloques siguen (4to., 5to., ...)', () => {
     const d = datosEjemplo()
     d.reporte = {
       ...d.reporte,
-      viajesVacuum24h: [
-        { fechaHora: new Date(2026, 10, 3, 9, 5), chofer: 'A', volumen: 100, destino: 'X' },
-        { fechaHora: new Date(2026, 10, 3, 15, 30), chofer: 'B', volumen: 50.5, destino: 'Y' },
-        { fechaHora: new Date(2026, 10, 4, 1, 0), chofer: 'C', volumen: 20, destino: 'Z' },
-      ],
+      viajesVacuum24h: [1, 2, 3, 4].map((n) => ({ fechaHora: new Date(2026, 10, 3, 8 + n, 0), empresa: `E${n}`, chofer: `C${n}`, volumen: 10 * n, destino: `D${n}` })),
     }
-    const t = reporteAWhatsApp(construirReporteEstandar(d))
-    expect(t).toContain('• Viajes Vacuum (Últimas 24 Hrs): 03')
-    expect(t).toContain('   - 2do Viaje: [03/11/2026 - 15:30 Hrs] | Chófer: B | Vol: 50.5 Bls | Destino: Y')
-    expect(t).toContain('   - 3er Viaje: [04/11/2026 - 01:00 Hrs] | Chófer: C | Vol: 20 Bls | Destino: Z')
-    expect(t).toContain('• Total Trasegado (24 Hrs): 170.5 BLS')
+    const t = construirTextoWhatsApp(d)
+    expect(t).toContain('· Viaje de Vacuum en 24 horas: 04')
+    expect(t).toContain('4to. Viaje:')
+    expect(t).toContain('· Empresa: E4')
+    expect(t).toContain('· BLS: 40 bls')
+    expect(t).toContain('3er. Viaje:\n· Fecha: 03/11/2026\n· Hora: 11:00 Hrs\n· Empresa: E3')
   })
 
-  it('fecha de culminación cargada reemplaza "En progreso"', () => {
+  it('fecha de culminación cargada sale en su línea (sin "En progreso")', () => {
     const d = datosEjemplo()
     d.reporte = { ...d.reporte, fechaCulminacion: new Date(2026, 10, 6) }
-    expect(reporteAWhatsApp(construirReporteEstandar(d))).toContain('*Fecha Culminación:* 06/11/2026')
+    const t = construirTextoWhatsApp(d)
+    expect(t).toContain('Fecha de Culminación: 06/11/2026')
+    expect(t).not.toContain('En progreso')
   })
 
   it('sin fecha de alineación usa la fecha de inicio de respaldo', () => {
     const d = datosEjemplo()
     d.reporte = { ...d.reporte, fechaAlineacion: undefined }
     d.fechaInicioFallback = new Date(2026, 10, 1)
-    expect(reporteAWhatsApp(construirReporteEstandar(d))).toContain('*Fecha Inicio Well Testing:* 01/11/2026')
+    expect(construirTextoWhatsApp(d)).toContain('Fecha Inicio de Well de Testing: 01/11/2026')
   })
-})
 
-describe('reporte estándar — resumen de tanques parcial', () => {
-  it('con solo existencia y trasegable (sin acumulado) no inventa un acumulado en 0: sale "—"', () => {
+  it('existencia total = suma de tanques si no se digitó el resumen; trasegable y acumulado quedan en blanco', () => {
     const d = datosEjemplo()
-    d.reporte = { ...d.reporte, resumenTanques: { existencia: 117, trasegable: 117 } }
-    const t = reporteAWhatsApp(construirReporteEstandar(d))
-    expect(t).toContain('• Existencia Total: 117 Bls | Total Trasegable: 117 Bls')
-    expect(t).toContain('• Total Trasegado Acumulado: —')
-    expect(t).toContain('• Total Despachado General: —')
+    d.reporte = { ...d.reporte, resumenTanques: undefined }
+    const lineas = construirTextoWhatsApp(d).split('\n')
+    expect(lineas).toContain('· T.Existente: 117 Bls')
+    expect(lineas).toContain('· T.Trasegable:')
+    expect(lineas).toContain('· T/Trasegado:')
+    expect(lineas).toContain('· T.Desp general:') // sin trasegado acumulado no se puede sumar
   })
 
-  it('con solo el acumulado, la existencia se calcula de los tanques (no se pone 0)', () => {
+  it('con solo el acumulado, la existencia sale de los tanques y el despachado se suma', () => {
     const d = datosEjemplo()
     d.reporte = { ...d.reporte, resumenTanques: { totalTrasegado: 2542.92 } }
-    const t = reporteAWhatsApp(construirReporteEstandar(d))
-    expect(t).toContain('• Existencia Total: 117 Bls | Total Trasegable: —')
-    expect(t).toContain('• Total Trasegado Acumulado: 2,542.92 Bls')
-    expect(t).toContain('• Total Despachado General: 2,659.92 Bls')
+    const lineas = construirTextoWhatsApp(d).split('\n')
+    expect(lineas).toContain('· T.Existente: 117 Bls')
+    expect(lineas).toContain('· T/Trasegado: 2,542.92 Bls')
+    expect(lineas).toContain('· T.Desp general: 2,659.92 bls')
   })
-})
 
-describe('reporte estándar — robustez', () => {
-  it('un pozo sin lista de tanques NO rompe el reporte (rompía el botón de Excel)', () => {
+  it('pozo con tres tanques: salen los tres', () => {
+    const d = datosEjemplo()
+    d.pozo = { ...d.pozo, tanques: [...(d.pozo.tanques ?? []), { id: 't3', nombre: 'Tanque 3', mi: 0, ft: 2.4 }] }
+    const lineas = construirTextoWhatsApp(d).split('\n')
+    expect(lineas).toContain('· Tanque #3:')
+  })
+
+  it('un pozo sin lista de tanques NO rompe el texto (rompía el botón de Excel)', () => {
     const d = datosEjemplo()
     ;(d.pozo as any).tanques = undefined
-    expect(() => reporteAWhatsApp(construirReporteEstandar(d))).not.toThrow()
+    expect(() => construirTextoWhatsApp(d)).not.toThrow()
   })
 })
 
-describe('reporteAFilasExcel — mismo contenido que WhatsApp', () => {
+describe('reporte estándar (Excel) — los viajes llevan la empresa', () => {
+  it('la línea de cada viaje incluye Empresa', () => {
+    const filas = reporteAFilasExcel(construirReporteEstandar(datosEjemplo()))
+    expect(filas.some((f) => String(f[1]).includes('| Empresa: Transporte Maturín | Chófer: Rodolfo Rivas'))).toBe(true)
+  })
+})
+
+describe('reporteAFilasExcel — hoja del Excel', () => {
   it('cada par etiqueta/valor es una fila y los viajes quedan como detalle', () => {
     const filas = reporteAFilasExcel(construirReporteEstandar(datosEjemplo()))
     expect(filas[0]).toEqual(['GERENCIA DE PRODUCCIÓN DIV PDM'])

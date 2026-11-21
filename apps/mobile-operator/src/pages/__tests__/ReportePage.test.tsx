@@ -57,6 +57,7 @@ describe('ReportePage — reporte estándar', () => {
     await user.type(screen.getByLabelText('Asunto'), 'Inicia prueba')
     await user.type(screen.getByLabelText('Plan'), 'Evaluar pozo')
     await user.click(screen.getByRole('button', { name: /agregar viaje/i }))
+    await user.type(screen.getByLabelText('Empresa (viaje #1)'), 'Transporte Maturín')
     await user.type(screen.getByLabelText('Chófer (viaje #1)'), 'Rodolfo Rivas')
     await user.type(screen.getByLabelText('Volumen en Bls (viaje #1)'), '120.9')
     await user.type(screen.getByLabelText('Destino (viaje #1)'), 'E/F Santa Bárbara')
@@ -65,13 +66,13 @@ describe('ReportePage — reporte estándar', () => {
     await user.click(screen.getByRole('button', { name: /calcular promedio/i }))
 
     const t = textoWhatsApp()
-    expect(t).toContain('*REPORTE OPERACIONES DE WT*')
-    expect(t).toContain('• Diurno: Nelson Fajardo')
-    expect(t).toContain('*ASUNTO:* Inicia prueba')
-    expect(t).toContain('*PLAN:* Evaluar pozo')
-    expect(t).toContain('• Caudal de Gas (Qg): 9.80 MMSCFD')
-    expect(t).toContain('   - 1er Viaje: [03/11/2026 - 09:05 Hrs] | Chófer: Rodolfo Rivas | Vol: 120.9 Bls | Destino: E/F Santa Bárbara')
-    expect(t).toContain('• Total Trasegado (24 Hrs): 120.9 BLS')
+    expect(t).toContain('REPORTE OPERACIONES DE WT')
+    expect(t).toContain('Diurno: Nelson Fajardo')
+    expect(t).toContain('ASUNTO: Inicia prueba')
+    expect(t).toContain('Plan: Evaluar pozo')
+    expect(t).toContain('· QG: 9.80 MMSCFD')
+    // el viaje con sus seis datos, en el bloque "1er. Viaje" de la plantilla
+    expect(t).toContain('1er. Viaje:\n· Fecha: 03/11/2026\n· Hora: 09:05 Hrs\n· Empresa: Transporte Maturín\n· Chófer: Rodolfo Rivas\n· BLS: 120.9 bls\n· Destino: E/F Santa Bárbara')
     expect(t).not.toMatch(/alerta|excede el resorte/i)
   })
 
@@ -83,7 +84,7 @@ describe('ReportePage — reporte estándar', () => {
     await user.type(screen.getByLabelText('Chófer (viaje #1)'), 'Sin fecha')
     await user.click(screen.getByRole('button', { name: /calcular promedio/i }))
     const t = textoWhatsApp()
-    expect(t).toContain('• Viajes Vacuum (Últimas 24 Hrs): 00')
+    expect(t.split('\n')).toContain('· Viaje de Vacuum en 24 horas:') // ningún viaje cuenta
     expect(t).not.toContain('Sin fecha')
   })
 

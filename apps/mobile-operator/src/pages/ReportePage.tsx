@@ -32,7 +32,7 @@ import { useReporteAnterior } from '../hooks/useReporteAnterior'
 import { aInputDatetimeLocal } from '../utils/fechaInput'
 import { usePozoInfo } from '../hooks/usePozoInfo'
 import { calcularPromedioEvaluacion } from '@core/calculos'
-import { construirReporteEstandar, reporteAWhatsApp } from '@core/utils/reporteEstandar'
+import { construirTextoWhatsApp } from '@core/utils/reporteEstandar'
 import { horaEnteraTexto } from '@core/utils/hora'
 import { resumenTrasegado } from '@core/utils/trasegado'
 import { existenciaMedida, aTextoBls } from '@core/utils/existencia'
@@ -47,6 +47,7 @@ type CampoSupervisor = 'supervisorArea' | 'supervisorPDVSA' | 'supervisorPDVSANo
 
 interface ViajeForm {
   fechaHora: string // datetime-local
+  empresa: string
   chofer: string
   volumen: string
   destino: string
@@ -157,6 +158,7 @@ export default function ReportePage({ pozoId, evalId, onVolver }: ReportePagePro
       .filter((v) => v.fechaHora)
       .map((v) => ({
         fechaHora: new Date(v.fechaHora),
+        ...(v.empresa.trim() && { empresa: v.empresa.trim() }),
         chofer: v.chofer.trim(),
         volumen: parseFloat(v.volumen) || 0,
         destino: v.destino.trim(),
@@ -285,8 +287,8 @@ export default function ReportePage({ pozoId, evalId, onVolver }: ReportePagePro
     }
   }
 
-  // Reporte operacional estándar (Informe Técnico Willytank, 04/11/2026, sección 2): la estructura
-  // vive en el núcleo (construirReporteEstandar) y es la MISMA del Excel. Los valores puntuales
+  // Reporte operacional estándar (Informe Técnico Willytank, 04/11/2026, sección 2): el texto de WhatsApp
+  // (plantilla exacta de PDVSA, construirTextoWhatsApp) y la hoja del Excel salen de los mismos valores. Los valores puntuales
   // (presiones, gas) salen de la ÚLTIMA lectura; BPH/BPD/BSW de los promedios de la evaluación.
   // Las alertas operativas no forman parte del reporte (control interno).
   function datosReporte() {
@@ -303,7 +305,7 @@ export default function ReportePage({ pozoId, evalId, onVolver }: ReportePagePro
 
   function generarTextoWhatsApp(): string {
     const datos = datosReporte()
-    return datos ? reporteAWhatsApp(construirReporteEstandar(datos)) : ''
+    return datos ? construirTextoWhatsApp(datos) : ''
   }
 
   // Alerta de balance de masas al cierre (preventiva, NO bloquea): lo que el Operador digita se contrasta con lo
@@ -489,6 +491,7 @@ export default function ReportePage({ pozoId, evalId, onVolver }: ReportePagePro
                   </button>
                 </div>
                 <CampoTexto label={`Fecha y hora (viaje #${idx + 1})`} value={v.fechaHora} onChange={(x) => actualizarViaje(idx, 'fechaHora', x)} type="datetime-local" />
+                <CampoTexto label={`Empresa (viaje #${idx + 1})`} value={v.empresa} onChange={(x) => actualizarViaje(idx, 'empresa', x)} />
                 <div className="grid grid-cols-2 gap-3">
                   <CampoTexto label={`Chófer (viaje #${idx + 1})`} value={v.chofer} onChange={(x) => actualizarViaje(idx, 'chofer', x)} />
                   <CampoTexto label={`Volumen en Bls (viaje #${idx + 1})`} value={v.volumen} onChange={(x) => actualizarViaje(idx, 'volumen', x)} type="number" />
@@ -498,7 +501,7 @@ export default function ReportePage({ pozoId, evalId, onVolver }: ReportePagePro
             ))}
             <button
               type="button"
-              onClick={() => setViajes24h((prev) => [...prev, { fechaHora: '', chofer: '', volumen: '', destino: '' }])}
+              onClick={() => setViajes24h((prev) => [...prev, { fechaHora: '', empresa: '', chofer: '', volumen: '', destino: '' }])}
               className="text-sm text-amber-400"
             >
               + Agregar viaje
