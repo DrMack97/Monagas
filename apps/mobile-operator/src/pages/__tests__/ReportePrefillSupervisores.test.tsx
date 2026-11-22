@@ -90,10 +90,10 @@ describe('Reporte — prefill de supervisores', () => {
     await f.user.click(screen.getByRole('button', { name: /^calcular promedio$/i }))
     const href = (screen.getByRole('link', { name: /whatsapp/i }) as HTMLAnchorElement).href
     const texto = decodeURIComponent(href.split('text=')[1])
-    expect(texto).toContain('• Diurno: Nelson Fajardo')
-    expect(texto).toContain('• Nocturno: Carlos Rojas')
-    expect(texto).toContain('• Diurno: Luis Idrogo')
-    expect(texto).toContain('• Nocturno: Pedro Vargas')
+    expect(texto).toContain('Diurno: Nelson Fajardo')
+    expect(texto).toContain('Nocturno: Carlos Rojas')
+    expect(texto).toContain('Diurno: Luis Idrogo')
+    expect(texto).toContain('Nocturno: Pedro Vargas')
   })
 
   it('al guardar el avance, los nombres autocompletados se guardan en el reporte (así se autocompletan en los siguientes)', async () => {
@@ -110,7 +110,7 @@ describe('Reporte — prefill de supervisores', () => {
     render(<ReportePage pozoId="p1" evalId="e1" />) // sin abrir "Datos del Reporte"
     await user.click(screen.getByRole('button', { name: /^calcular promedio$/i }))
     const texto = decodeURIComponent((screen.getByRole('link', { name: /whatsapp/i }) as HTMLAnchorElement).href.split('text=')[1])
-    expect(texto).toContain('• Diurno: Nelson Fajardo')
+    expect(texto).toContain('Diurno: Nelson Fajardo')
     expect(within(document.body).queryByText('Nombres tomados del reporte anterior; edítalos si cambiaron.')).not.toBeInTheDocument()
   })
 })

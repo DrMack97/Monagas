@@ -147,6 +147,8 @@ export interface IAprobacion {
 /** Un viaje de camión vacuum — línea del bloque "Control de Vacuum y Disposición" del reporte estándar. */
 export interface IViajeVacuum {
   fechaHora: Date
+  /** Empresa del camión vacuum (campo "Empresa" de cada viaje en el reporte de WhatsApp). Opcional: los viajes anteriores no la tienen. */
+  empresa?: string
   chofer: string
   volumen: number   // Bls
   destino: string   // ej. "E/F Santa Bárbara"

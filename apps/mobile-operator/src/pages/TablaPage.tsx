@@ -15,6 +15,7 @@ import { useLecturasEvaluacion } from '../hooks/useLecturasEvaluacion'
 import { fmt, dateFormat } from '../utils/formatters'
 import { redondearAHoraEntera, horaEnteraTexto } from '@core/utils/hora'
 import { capacidadesZona } from '@core/constants/zonas'
+import { resumenTrasegado } from '@core/utils/trasegado'
 import LoadingSpinner from '../components/LoadingSpinner'
 import EmptyState from '../components/EmptyState'
 
@@ -29,7 +30,9 @@ export default function TablaPage() {
 
   // Norte de Monagas no muestra la columna Netos (Bls); la Faja sí (ver capacidadesZona).
   const { netosEnLecturas } = capacidadesZona(pozo?.zona)
-  const columnas = netosEnLecturas ? 4 : 3
+  const columnas = netosEnLecturas ? 6 : 5
+  // Resumen del ciclo (encabezado): sale solo de lo ya guardado en las lecturas.
+  const resumen = resumenTrasegado(lecturas)
 
   return (
     <div className="min-h-screen bg-slate-950">
@@ -51,42 +54,62 @@ export default function TablaPage() {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            {/* Resumen del ciclo: Total acarreado (Bls trasegados por vacuum) y Número de viajes */}
+            <div className="grid grid-cols-2 gap-3">
+              <section aria-label="Total acarreado" className="bg-slate-900 border border-slate-800 rounded-xl p-3">
+                <p className="text-xs text-slate-500">Total acarreado</p>
+                <p className="text-xl font-bold text-white font-mono">
+                  {fmt(resumen.totalBls)} <span className="text-xs font-normal text-slate-500">Bls</span>
+                </p>
+              </section>
+              <section aria-label="Número de viajes" className="bg-slate-900 border border-slate-800 rounded-xl p-3">
+                <p className="text-xs text-slate-500">Número de viajes</p>
+                <p className="text-xl font-bold text-white font-mono">{resumen.viajes}</p>
+              </section>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900 pr-1">
+              <table className="w-full text-xs">
                 <thead>
-                  <tr className="text-left text-slate-500 border-b border-slate-800">
-                    <th className="py-2 pr-3">Hora</th>
-                    {netosEnLecturas && <th className="py-2 pr-3">Netos (Bls)</th>}
-                    <th className="py-2 pr-3">Qg (MMSCFD)</th>
-                    <th className="py-2">Alertas</th>
+                  <tr className="text-right text-slate-500 border-b border-slate-800 bg-slate-900">
+                    <th className="py-2 pl-3 pr-2 text-left font-medium sticky left-0 bg-slate-900">Hora</th>
+                    <th className="py-2 px-2 font-medium">BPH (Bls)</th>
+                    <th className="py-2 px-2 font-medium">BPD (Bls)</th>
+                    <th className="py-2 px-2 font-medium">A&amp;S (Bls)</th>
+                    <th className="py-2 px-2 font-medium">QG (MMSCFD)</th>
+                    {netosEnLecturas && <th className="py-2 px-2 font-medium">Netos (Bls)</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {lecturas.map((l, i) => {
-                    const netos = l.tanques.reduce((acc, t) => acc + t.netos, 0)
+                    const suma = (campo: 'bph' | 'bpd' | 'aysBls' | 'netos') => l.tanques.reduce((acc, t) => acc + (t[campo] ?? 0), 0)
                     // La fecha se muestra UNA vez por día (fila separadora), no repetida en cada
                     // fila horaria; la hora va redondeada a la hora entera más cercana.
                     const dia = dateFormat(redondearAHoraEntera(new Date(l.timestamp)))
                     const diaAnterior = i > 0 ? dateFormat(redondearAHoraEntera(new Date(lecturas[i - 1].timestamp))) : null
+                    const num = 'py-2 px-2 text-right font-mono text-slate-200'
                     return (
                       <Fragment key={l.id}>
                         {dia !== diaAnterior && (
-                          <tr className="text-xs text-slate-500">
-                            <td colSpan={columnas} className="pt-3 pb-1">Fecha: {dia}</td>
+                          <tr className="text-slate-500 bg-slate-950/60">
+                            <td colSpan={columnas} className="px-3 pt-2 pb-1">Fecha: {dia}</td>
                           </tr>
                         )}
-                        <tr className="border-b border-slate-900 text-slate-300">
-                          <td className="py-2 pr-3">{horaEnteraTexto(new Date(l.timestamp))}</td>
-                          {netosEnLecturas && <td className="py-2 pr-3">{fmt(netos)}</td>}
-                          <td className="py-2 pr-3">{l.gas ? fmt(l.gas.qg, 2) : '—'}</td>
-                          <td className="py-2">
-                            {l.alertas && l.alertas.length > 0 ? (
-                              <span className="text-amber-400 flex items-center gap-1"><FiAlertTriangle aria-hidden="true" /> {l.alertas.join(', ')}</span>
-                            ) : (
-                              '—'
-                            )}
-                          </td>
+                        <tr className="border-t border-slate-800/70 odd:bg-slate-900 even:bg-slate-900/60 text-slate-300">
+                          <td className="py-2 pl-3 pr-2 sticky left-0 bg-inherit">{horaEnteraTexto(new Date(l.timestamp))}</td>
+                          <td className={num}>{fmt(suma('bph'))}</td>
+                          <td className={num}>{fmt(suma('bpd'))}</td>
+                          <td className={num}>{fmt(suma('aysBls'))}</td>
+                          <td className={num}>{l.gas ? fmt(l.gas.qg, 2) : '—'}</td>
+                          {netosEnLecturas && <td className={num}>{fmt(suma('netos'))}</td>}
                         </tr>
+                        {l.alertas && l.alertas.length > 0 && (
+                          <tr className="odd:bg-slate-900 even:bg-slate-900/60">
+                            <td colSpan={columnas} className="px-3 pb-2 text-amber-400">
+                              <span className="flex items-start gap-1"><FiAlertTriangle aria-hidden="true" className="mt-0.5 shrink-0" /> {l.alertas.join(', ')}</span>
+                            </td>
+                          </tr>
+                        )}
                       </Fragment>
                     )
                   })}

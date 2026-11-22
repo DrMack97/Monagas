@@ -47,7 +47,7 @@ async function escribe(sec: HTMLElement, etiqueta: string, valor: string) {
   await user.clear(input)
   await user.type(input, valor)
 }
-const bpd = (sec: HTMLElement) => within(sec).getByText(/^BPD/).textContent
+const bpd = (sec: HTMLElement) => within(sec).getByText(/^BPD:/).textContent
 
 beforeEach(() => addDocMock.mockClear())
 
@@ -75,12 +75,14 @@ describe('Registro — calculadora por tanque', () => {
     expect(within(s1).queryByRole('status')).not.toBeInTheDocument()
   })
 
-  it('CON trasegado el BPD se calcula con el volumen retirado y el aviso desaparece', async () => {
+  it('CON trasegado el BPD que se guarda usa el volumen retirado, el mostrado sigue siendo el de nivel, y el aviso desaparece', async () => {
     const [, s2] = renderConLecturas([lectura(0, 14)])
     await escribe(s2, 'Medida Final (pulg)', '1')
     await escribe(s2, 'Trasegado (Bls)', '70')
-    // (1 − 14) × 5.2 + 70 = 2.4 Bls en la hora → 57.60 BPD
-    expect(bpd(s2)).toContain('57.60')
+    // El BPD mostrado NO se mueve con el trasegado (requisito del cliente): por nivel, el tanque bajó → 0.00
+    expect(bpd(s2)).toContain('0.00')
+    // (1 − 14) × 5.2 + 70 = 2.4 Bls en la hora → 57.60 BPD: la producción con trasegado, que es la que se guarda
+    expect(within(s2).getByTestId('bpd-trasegado-t2')).toHaveTextContent('57.60')
     expect(within(s2).queryByRole('status')).not.toBeInTheDocument()
   })
 

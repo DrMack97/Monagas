@@ -53,6 +53,17 @@ type CampoPresion = 'pCab' | 'pSep' | 'pCsg'
 /** Valores de partida cuando NO hay ninguna carga anterior del pozo. */
 const GAS_POR_DEFECTO: Record<CampoGas, string> = { pf: '0', hw: '0', tGas: '80', gg: '0.6' }
 
+/**
+ * AyS (%) de una lectura guardada, o undefined si no se conoce: el valor guardado (desde la 1.0.9) o, en las lecturas
+ * anteriores, el que se deduce de aysBls ÷ bpd. Una lectura con bpd = 0 y sin valor guardado NO informa el AyS (se
+ * devolvería 0 por falta de datos, no porque el análisis diera 0).
+ */
+function aysPctConocido(t: ILecturaTanque): number | undefined {
+  if (Number.isFinite(t.aysPct)) return t.aysPct as number
+  if (t.bpd > 0) return Math.round((t.aysBls / t.bpd) * 10000) / 100
+  return undefined
+}
+
 function tankFormInicial(): TankFormState {
   return { mf: '0', reductor: '0', aysPct: '0', dilDia: '0', trasegado: '0' }
 }
@@ -164,11 +175,32 @@ export default function RegistroPage() {
     [pozo, tankForms]
   )
 
+  // AyS (%) "sticky" (precarga): cada tanque muestra lo que el operador escribió; si no lo ha tocado, el AyS de la ÚLTIMA
+  // lectura que lo tenga (la de la hora anterior, o la del ciclo anterior en la primera lectura de un ciclo nuevo); si no hay
+  // ninguna, 0. Es editable: si hace un nuevo análisis de agua y sedimentos, lo cambia y ese valor queda para las siguientes.
+  const [aysEditado, setAysEditado] = useState<Record<string, string>>({})
+  const aysAnterior = (tankId: string): number | undefined => {
+    for (const l of cargasAnteriores) {
+      const t = l.tanques.find((x) => x.tanqueId === tankId)
+      const v = t ? aysPctConocido(t) : undefined
+      if (v !== undefined) return v
+    }
+    return undefined
+  }
+  const aysValor = (tankId: string): string => aysEditado[tankId] ?? (aysAnterior(tankId) !== undefined ? String(aysAnterior(tankId)) : '0')
+  const aysPrefill = (tankId: string): boolean => aysEditado[tankId] === undefined && aysAnterior(tankId) !== undefined
+
   function formDeTank(tankId: string): TankFormState {
-    return tankForms[tankId] ?? tankFormInicial()
+    return { ...(tankForms[tankId] ?? tankFormInicial()), aysPct: aysValor(tankId) }
   }
 
   function actualizarTank(tankId: string, campo: keyof TankFormState, valor: string) {
+    if (campo === 'aysPct') {
+      // El AyS no es una medida del tanque: se guarda aparte (sticky) y no marca el tanque como "tocado" para el balance.
+      setAysEditado((prev) => ({ ...prev, [tankId]: valor }))
+      setGuardadoOk(false)
+      return
+    }
     setTankForms((prev) => ({ ...prev, [tankId]: { ...formDeTank(tankId), [campo]: valor } }))
     setGuardadoOk(false)
   }
@@ -199,13 +231,17 @@ export default function RegistroPage() {
         trasegado: parseFloat(form.trasegado) || 0,
       }
       try {
-        return { tank, resultado: calcTanque(input) }
+        // `resultado` (con trasegado) es lo que se GUARDA y se promedia: la producción real del intervalo incluye lo que se
+        // llevó el vacuum. `resultadoNivel` (sin trasegado) es lo que se MUESTRA en la tarjeta: el campo Trasegado no debe
+        // mover el BPD que se ve (requisito del cliente); su efecto se ve aparte, en "BPD con trasegado".
+        return { tank, resultado: calcTanque(input), resultadoNivel: calcTanque({ ...input, trasegado: 0 }) }
       } catch {
-        return { tank, resultado: null }
+        return { tank, resultado: null, resultadoNivel: null }
       }
     })
+    // aysEditado/lecturas/previas: el AyS (sticky) ya no vive en tankForms, y el cálculo debe seguirlo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pozo, tankForms, th, miPorTanque])
+  }, [pozo, tankForms, aysEditado, lecturas, previas, th, miPorTanque])
 
   // Alerta de balance de masas (preventiva, NO bloqueante): Desplazamiento − Trasegado − Existente = 0, por tanque.
   // Se calcula con las lecturas guardadas MÁS lo que se está escribiendo (solo los tanques que el operador ya tocó;
@@ -316,16 +352,14 @@ export default function RegistroPage() {
   // --- Última lectura: anular o corregir (control de errores de captura) ---
   const ultimaLectura: ILectura | undefined = lecturas[lecturas.length - 1]
   const nombresTanque = Object.fromEntries((pozo?.tanques ?? []).map((t) => [t.id, t.nombre]))
-  /** AyS (%) de una lectura: el guardado; las anteriores a la 1.0.9 no lo guardaron y se deduce de aysBls/bpd. */
-  const aysPctDe = (t: ILecturaTanque): number =>
-    Number.isFinite(t.aysPct) ? (t.aysPct as number) : t.bpd > 0 ? Math.round((t.aysBls / t.bpd) * 10000) / 100 : 0
 
   /** Carga el contenido de una lectura en el formulario, para corregirla. */
   function cargarEnFormulario(l: ILectura) {
     setTh(String(l.tanques[0]?.th ?? 1))
+    setAysEditado(Object.fromEntries(l.tanques.map((t) => [t.tanqueId, String(aysPctConocido(t) ?? 0)])))
     setTankForms(
       Object.fromEntries(
-        l.tanques.map((t) => [t.tanqueId, { mf: String(t.mf), reductor: '0', aysPct: String(aysPctDe(t)), dilDia: '0', trasegado: String(t.trasegado ?? 0) }])
+        l.tanques.map((t) => [t.tanqueId, { mf: String(t.mf), reductor: '0', aysPct: String(aysPctConocido(t) ?? 0), dilDia: '0', trasegado: String(t.trasegado ?? 0) }])
       )
     )
     if (l.gas) setGasEditado({ pf: String(l.gas.pf), hw: String(l.gas.hw), tGas: String(l.gas.tGas), gg: String(l.gas.gg) })
@@ -586,7 +620,7 @@ export default function RegistroPage() {
           />
         </div>
 
-        {resultadosPorTank.map(({ tank, resultado }) => {
+        {resultadosPorTank.map(({ tank, resultado, resultadoNivel }) => {
           const form = formDeTank(tank.id)
           const avisos = avisosDeTanque(tank.id)
           const nivelBalance = balance.tanques.find((t) => t.tanqueId === tank.id)?.nivel ?? 'OK'
@@ -621,8 +655,12 @@ export default function RegistroPage() {
                   <input
                     type="number" step="0.1" value={form.aysPct}
                     onChange={(e) => actualizarTank(tank.id, 'aysPct', e.target.value)}
+                    data-prefill={aysPrefill(tank.id)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white"
                   />
+                  {aysPrefill(tank.id) && (
+                    <p className="text-xs text-slate-500 mt-1">De la lectura anterior; cámbialo si hiciste un nuevo análisis.</p>
+                  )}
                 </div>
               </div>
 
@@ -659,11 +697,19 @@ export default function RegistroPage() {
                 </div>
               )}
 
-              {resultado && (
-                <div className="grid grid-cols-2 gap-2 text-xs text-slate-400 pt-2 border-t border-slate-800">
-                  <span>BPD: <span className="text-white font-mono">{resultado.bpd.toFixed(2)}</span></span>
-                  {zonaCaps.netosEnLecturas && (
-                    <span>Netos: <span className="text-white font-mono">{resultado.netos.toFixed(2)}</span></span>
+              {resultado && resultadoNivel && (
+                <div className="text-xs text-slate-400 pt-2 border-t border-slate-800 space-y-1">
+                  {/* BPD por nivel: NO cambia al escribir Trasegado */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <span>BPD: <span className="text-white font-mono">{resultadoNivel.bpd.toFixed(2)}</span></span>
+                    {zonaCaps.netosEnLecturas && (
+                      <span>Netos: <span className="text-white font-mono">{resultadoNivel.netos.toFixed(2)}</span></span>
+                    )}
+                  </div>
+                  {(parseFloat(form.trasegado) || 0) > 0 && (
+                    <p data-testid={`bpd-trasegado-${tank.id}`}>
+                      BPD con trasegado (el que se guarda): <span className="text-slate-300 font-mono">{resultado.bpd.toFixed(2)}</span>
+                    </p>
                   )}
                 </div>
               )}
