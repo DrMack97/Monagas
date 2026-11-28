@@ -29,6 +29,7 @@ import { doc, updateDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../services/firebase'
 import { useLecturasEvaluacion } from '../hooks/useLecturasEvaluacion'
 import { useReporteAnterior } from '../hooks/useReporteAnterior'
+import { useViajesDelCiclo, VIAJE_VACIO } from '../hooks/useViajesDelCiclo'
 import { aInputDatetimeLocal } from '../utils/fechaInput'
 import { usePozoInfo } from '../hooks/usePozoInfo'
 import { calcularPromedioEvaluacion } from '@core/calculos'
@@ -44,14 +45,6 @@ import type { IResultadosEval, IReporteOperativo, IViajeVacuum } from '@core/typ
 
 type CampoTesting = 'fechaAlineacion' | 'fechaCulminacion' | 'estadoActual' | 'asunto' | 'plan' | 'api'
 type CampoSupervisor = 'supervisorArea' | 'supervisorPDVSA' | 'supervisorPDVSANocturno' | 'cuadrillaDiurno' | 'cuadrillaNocturno'
-
-interface ViajeForm {
-  fechaHora: string // datetime-local
-  empresa: string
-  chofer: string
-  volumen: string
-  destino: string
-}
 
 interface ReportePageProps {
   pozoId: string
@@ -145,10 +138,12 @@ export default function ReportePage({ pozoId, evalId, onVolver }: ReportePagePro
   const totalTrasegadoPrefill = totalTrasegadoEditado === undefined && totalTrasegado !== ''
   const viajesPrefill = viajesEditado === undefined && viajesVacuum !== ''
   const [nivelCellar, setNivelCellar] = useState('')
-  const [viajes24h, setViajes24h] = useState<ViajeForm[]>([])
+  // Viajes de vacuum: se CONSERVAN durante todo el ciclo (borrador local por ciclo + lo ya guardado en el reporte), en vez de
+  // empezar vacíos cada vez que se abre la pantalla en la hora siguiente. Ver hooks/useViajesDelCiclo.ts.
+  const { viajes: viajes24h, setViajes: setViajes24h, limpiar: limpiarViajes } = useViajesDelCiclo(evalId, actual?.viajesVacuum24h)
   const [mostrarDatosPDVSA, setMostrarDatosPDVSA] = useState(false)
 
-  function actualizarViaje(idx: number, campo: keyof ViajeForm, valor: string) {
+  function actualizarViaje(idx: number, campo: keyof (typeof VIAJE_VACIO), valor: string) {
     setViajes24h((prev) => prev.map((v, i) => (i === idx ? { ...v, [campo]: valor } : v)))
   }
 
@@ -255,6 +250,7 @@ export default function ReportePage({ pozoId, evalId, onVolver }: ReportePagePro
         }),
       })
       setEnviado(true)
+      limpiarViajes() // el ciclo se cierra: el borrador de viajes ya no se necesita
     } catch (err: any) {
       setError(
         resultados.tipoCalculo === 'FINAL_24H'
@@ -501,7 +497,7 @@ export default function ReportePage({ pozoId, evalId, onVolver }: ReportePagePro
             ))}
             <button
               type="button"
-              onClick={() => setViajes24h((prev) => [...prev, { fechaHora: '', empresa: '', chofer: '', volumen: '', destino: '' }])}
+              onClick={() => setViajes24h((prev) => [...prev, { ...VIAJE_VACIO }])}
               className="text-sm text-amber-400"
             >
               + Agregar viaje
