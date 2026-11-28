@@ -67,12 +67,12 @@ describe('ReportePage — reporte estándar', () => {
 
     const t = textoWhatsApp()
     expect(t).toContain('REPORTE OPERACIONES DE WT')
-    expect(t).toContain('Diurno: Nelson Fajardo')
-    expect(t).toContain('ASUNTO: Inicia prueba')
-    expect(t).toContain('Plan: Evaluar pozo')
-    expect(t).toContain('· QG: 9.80 MMSCFD')
+    expect(t).toContain('*Diurno:* Nelson Fajardo')
+    expect(t).toContain('*ASUNTO:* Inicia prueba')
+    expect(t).toContain('*Plan:* Evaluar pozo')
+    expect(t).toContain('· *QG:* *9.80 MMSCFD*')
     // el viaje con sus seis datos, en el bloque "1er. Viaje" de la plantilla
-    expect(t).toContain('1er. Viaje:\n· Fecha: 03/11/2026\n· Hora: 09:05 Hrs\n· Empresa: Transporte Maturín\n· Chófer: Rodolfo Rivas\n· BLS: 120.9 bls\n· Destino: E/F Santa Bárbara')
+    expect(t).toContain('*1er. Viaje:*\n· *Fecha:* 03/11/2026\n· *Hora:* 09:05 Hrs\n· *Empresa:* Transporte Maturín\n· *Chófer:* Rodolfo Rivas\n· *BLS:* 120.9 bls\n· *Destino:* E/F Santa Bárbara')
     expect(t).not.toMatch(/alerta|excede el resorte/i)
   })
 
@@ -84,7 +84,7 @@ describe('ReportePage — reporte estándar', () => {
     await user.type(screen.getByLabelText('Chófer (viaje #1)'), 'Sin fecha')
     await user.click(screen.getByRole('button', { name: /calcular promedio/i }))
     const t = textoWhatsApp()
-    expect(t.split('\n')).toContain('· Viaje de Vacuum en 24 horas:') // ningún viaje cuenta
+    expect(t.split('\n')).toContain('· *Viaje de Vacuum en 24 horas:*') // ningún viaje cuenta
     expect(t).not.toContain('Sin fecha')
   })
 

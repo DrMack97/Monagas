@@ -119,10 +119,10 @@ describe('Reporte — prefill de Existencia y Trasegable', () => {
     const f = await abrir([lectura(1, 0, 48.75)])
     await f.user.click(screen.getByRole('button', { name: /^calcular promedio$/i }))
     const t = textoWhatsApp()
-    expect(t).toContain('· T.Existente: 117 Bls')
-    expect(t).toContain('· T.Trasegable: 117 Bls')
-    expect(t.split('\n')).toContain('· T/Trasegado:')
-    expect(t.split('\n')).toContain('· T.Desp general:')
+    expect(t).toContain('· *T.Existente:* *117 Bls*')
+    expect(t).toContain('· *T.Trasegable:* *117 Bls*')
+    expect(t.split('\n')).toContain('· *T/Trasegado:*')
+    expect(t.split('\n')).toContain('· *T.Desp general:*')
   })
 
   it('al guardar el avance solo se guarda lo que hay: existencia y trasegable, SIN totalTrasegado en 0', async () => {
@@ -138,7 +138,7 @@ describe('Reporte — prefill de Existencia y Trasegable', () => {
     await f.user.type(f.acumulado(), '2542.92')
     await f.user.click(screen.getByRole('button', { name: /^calcular promedio$/i }))
     const t = textoWhatsApp()
-    expect(t).toContain('· T/Trasegado: 2,542.92 Bls')
-    expect(t).toContain('· T.Desp general: 2,659.92 bls') // el ejemplo del informe
+    expect(t).toContain('· *T/Trasegado:* *2,542.92 Bls*')
+    expect(t).toContain('· *T.Desp general:* *2,659.92 bls*') // el ejemplo del informe
   })
 })
