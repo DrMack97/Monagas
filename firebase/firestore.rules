@@ -166,6 +166,27 @@ service cloud.firestore {
         nuevo.anuladaMotivo.size() <= 200;
     }
 
+    // Supresión de una fila por el Supervisor (requisito 1 del informe 1.0.10: "el supervisor solo edita valores, no suprime
+    // filas"). Igual que la anulación del Operador, la lectura NO se borra: se marca como anulada, con quién (su uid), cuándo y por
+    // qué, y deja de contar en los promedios. Solo mientras la evaluación está PENDIENTE_SUPERVISOR y solo en su zona; solo esos
+    // cuatro campos y una sola vez. El recálculo de los promedios lo hace el panel junto con esta escritura (canCorregirResultados)
+    // y, del lado del servidor, el trigger onLecturaEdit.
+    function canSuprimirLectura(evalId) {
+      let evaluacion = get(/databases/$(database)/documents/evaluaciones/$(evalId)).data;
+      let nuevo = request.resource.data;
+      return canManagePozoEnZona(evaluacion.zona) &&
+        evaluacion.estado == 'PENDIENTE_SUPERVISOR' &&
+        resource.data.get('anulada', false) == false &&
+        nuevo.diff(resource.data).affectedKeys().hasOnly(['anulada', 'anuladaEn', 'anuladaPor', 'anuladaMotivo']) &&
+        nuevo.keys().hasAll(['anulada', 'anuladaEn', 'anuladaPor', 'anuladaMotivo']) &&
+        nuevo.anulada == true &&
+        nuevo.anuladaEn is timestamp &&
+        nuevo.anuladaPor == request.auth.uid &&
+        nuevo.anuladaMotivo is string &&
+        nuevo.anuladaMotivo.size() >= 3 &&
+        nuevo.anuladaMotivo.size() <= 200;
+    }
+
     // Mismo criterio de lectura que /evaluaciones/{evalId}, reutilizable
     // desde las lecturas (subcolección), que no traen zona/pozoId propios.
     function puedeLeerEvaluacion(evalId) {
@@ -244,7 +265,7 @@ service cloud.firestore {
           (isOperador() &&
            get(/databases/$(database)/documents/evaluaciones/$(evalId)).data.operadorId == request.auth.uid &&
            get(/databases/$(database)/documents/evaluaciones/$(evalId)).data.estado == 'EN_CURSO');
-        allow update: if isRoot() || canEditLectura(evalId) || canAnularLecturaPropia(evalId);
+        allow update: if isRoot() || canEditLectura(evalId) || canAnularLecturaPropia(evalId) || canSuprimirLectura(evalId);
         allow delete: if isRoot();
       }
     }
