@@ -13,9 +13,9 @@
 // hasta cerrar el ciclo desde ReportePage.
 
 import { useState, useMemo, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { FiArrowLeft, FiLock, FiAlertTriangle } from 'react-icons/fi'
-import { doc, updateDoc, increment, collection, addDoc, writeBatch } from 'firebase/firestore'
+import { doc, updateDoc, increment, collection, addDoc } from 'firebase/firestore'
 import { db } from '../services/firebase'
 import { useAuth } from '../hooks/useAuth'
 import { usePozoInfo } from '../hooks/usePozoInfo'
@@ -31,7 +31,6 @@ import { datosCriticosEnCero, esConstanciaLecturaVacia, textoConstanciaLecturaVa
 import { evaluarRangos } from '@core/utils/rangos'
 import { motivosDeConfirmacion } from '@core/utils/confirmacionGuardado'
 import BalanceMasasPanel, { ETIQUETA_NIVEL } from '../components/BalanceMasasPanel'
-import UltimaLecturaPanel from '../components/UltimaLecturaPanel'
 import LoadingSpinner from '../components/LoadingSpinner'
 import type { ILecturaTanque, ILecturaGas, ILectura } from '@core/types'
 
@@ -142,9 +141,7 @@ export default function RegistroPage() {
   const guardadaConCeros = ultimasAlertas.some(esConstanciaLecturaVacia)
   // Confirmación antes de guardar (cuando hay algo que parece un error de captura) y anulación/corrección de la última lectura.
   const [confirmando, setConfirmando] = useState(false)
-  const [anulando, setAnulando] = useState(false)
   const [avisoAnulacion, setAvisoAnulacion] = useState<string | null>(null)
-  const [errorAnulacion, setErrorAnulacion] = useState<string | null>(null)
   /** Si la lectura que se está capturando CORRIGE a otra ya anulada: su id y número. */
   const [corrigeA, setCorrigeA] = useState<{ id: string; hora: number } | null>(null)
 
@@ -349,10 +346,7 @@ export default function RegistroPage() {
     void handleGuardar()
   }
 
-  // --- Última lectura: anular o corregir (control de errores de captura) ---
-  const ultimaLectura: ILectura | undefined = lecturas[lecturas.length - 1]
-  const nombresTanque = Object.fromEntries((pozo?.tanques ?? []).map((t) => [t.id, t.nombre]))
-
+  // --- Corregir una lectura: la anulación se hace desde el Home (requisito 6); aquí llega con sus datos para recapturarla ---
   /** Carga el contenido de una lectura en el formulario, para corregirla. */
   function cargarEnFormulario(l: ILectura) {
     setTh(String(l.tanques[0]?.th ?? 1))
@@ -370,40 +364,18 @@ export default function RegistroPage() {
     })
   }
 
-  async function anularUltima(motivo: string, corregir: boolean) {
-    if (!ultimaLectura || !evalId || !user) return
-    const l = ultimaLectura
-    setAnulando(true)
-    setErrorAnulacion(null)
-    setAvisoAnulacion(null)
-    try {
-      // La lectura NO se borra: se marca como anulada (quién, cuándo, por qué) y se resta su hora a horasEvaluadas. Las dos
-      // escrituras van en un lote: o se hacen las dos o ninguna.
-      const lote = writeBatch(db)
-      lote.update(doc(db, 'evaluaciones', evalId, 'lecturas', l.id), {
-        anulada: true, anuladaEn: new Date(), anuladaPor: user.uid, anuladaMotivo: motivo,
-      })
-      lote.update(doc(db, 'evaluaciones', evalId), { horasEvaluadas: increment(-(l.tanques[0]?.th ?? 1)) })
-      const escritura = lote.commit()
-      if (isOnline) await escritura
-      else escritura.catch((err) => console.error('Error sincronizando la anulación pendiente:', err)) // se reenvía al volver la red
-      setGuardadoOk(false)
-      setUltimasAlertas([])
-      if (corregir) {
-        cargarEnFormulario(l)
-        setCorrigeA({ id: l.id, hora: l.hora })
-        setAvisoAnulacion(`Lectura #${l.hora} anulada. Sus datos están cargados abajo: corrige lo que estaba mal y guarda.`)
-      } else {
-        setAvisoAnulacion(`Lectura #${l.hora} anulada. Ya no cuenta en el promedio, la tabla, el reporte ni el Excel (queda como constancia).`)
-      }
-    } catch (err: any) {
-      setErrorAnulacion(
-        err.code === 'permission-denied' ? 'No tienes permiso para anular esta lectura.' : 'No se pudo anular la lectura. Intenta de nuevo.'
-      )
-    } finally {
-      setAnulando(false)
-    }
-  }
+  // El Home anula la lectura y navega aquí con state.corregir = la lectura anulada: se cargan sus datos en el formulario y la
+  // lectura nueva que se guarde quedará enlazada a ella (corrigeA). Se limpia el state para no repetirlo al refrescar.
+  const location = useLocation()
+  const corregirDesdeHome = (location.state as { corregir?: ILectura } | null)?.corregir
+  useEffect(() => {
+    if (!corregirDesdeHome) return
+    cargarEnFormulario(corregirDesdeHome)
+    setCorrigeA({ id: corregirDesdeHome.id, hora: corregirDesdeHome.hora })
+    setAvisoAnulacion(`Lectura #${corregirDesdeHome.hora} anulada. Sus datos están cargados abajo: corrige lo que estaba mal y guarda.`)
+    navigate(location.pathname, { replace: true, state: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [corregirDesdeHome])
 
   const gasResult = useMemo(() => {
     if (!gasConfigurado) return null
@@ -587,19 +559,6 @@ export default function RegistroPage() {
           </section>
         </div>
 
-        {ultimaLectura && (
-          <UltimaLecturaPanel
-            key={ultimaLectura.id}
-            lectura={ultimaLectura}
-            nombresTanque={nombresTanque}
-            ocupado={anulando}
-            onAnular={(m) => anularUltima(m, false)}
-            onCorregir={(m) => anularUltima(m, true)}
-          />
-        )}
-        {errorAnulacion && (
-          <div role="alert" className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-lg px-3 py-2">{errorAnulacion}</div>
-        )}
         {avisoAnulacion && (
           <div role="status" className="text-sm text-amber-400 bg-amber-950/40 border border-amber-900 rounded-lg px-3 py-2">{avisoAnulacion}</div>
         )}
