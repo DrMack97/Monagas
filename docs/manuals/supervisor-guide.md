@@ -54,7 +54,9 @@ Por cada evaluación pendiente puedes:
   separado, y **corregir** valores puntuales (Bph/Bpd/Netos por tanque,
   presión de cabezal y separador) si detectas un error de captura — esto
   es una corrección administrativa de un valor que quedó mal cargado, no
-  un recálculo automático.
+  un recálculo automático. El valor original se conserva en el historial de la lectura.
+- **Suprimir** una fila (icono de papelera) si es un duplicado o un registro erróneo: pide un motivo, **no borra** la lectura (queda
+  como constancia, listada al pie con quién la anuló) y recalcula los promedios sin ella. Solo mientras la evaluación está pendiente.
 - **Aprobar** — la evaluación pasa a Aprobada y, después, a Oficial.
 - **Rechazar**, con un motivo obligatorio — vuelve al Operador como
   EN_CURSO para que la corrija y la vuelva a cerrar.

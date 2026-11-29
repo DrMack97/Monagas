@@ -26,6 +26,18 @@ Dos botones:
 - **Ver Tabla de Lecturas** — el historial de lo que llevas cargado en el
   ciclo actual.
 
+Entre la tarjeta del pozo y los botones hay un **resumen del ciclo** con los valores de tu última lectura (N° de lecturas, BPH,
+BPD, A&S, QG), el **Desplazado total** y lo **Trasegable**. Debajo está el panel **«Última lectura»** con **Corregir** y **Anular**.
+
+**Si te equivocas en una lectura (antes de enviar el ciclo a supervisión):**
+- **Última lectura → Corregir**: la anula (queda como constancia) y te abre Registro con sus datos para capturarla bien.
+- **Última lectura → Anular**: la anula con un motivo obligatorio.
+- **Cualquier otra fila → Tabla de Lecturas → icono de papelera**: anula esa fila (motivo obligatorio). Las filas con la misma hora
+  que otra salen marcadas «repetida». Ojo: **las lecturas siguientes NO se recalculan** (conservan su medida inicial); la app lo
+  avisa y la alerta de balance de masas marca si algo queda descuadrado.
+- Una lectura anulada **no se borra** (queda como constancia), pero deja de contar en el promedio, la tabla, el reporte y el Excel.
+- Al guardar una lectura de una **hora que ya tiene lectura**, la app pide confirmar («Guardar de todos modos»).
+
 ## 3. Registrar una lectura
 
 Desde "Registrar Lectura" cargas los valores medidos en ese momento:
