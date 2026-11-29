@@ -161,79 +161,22 @@ describe('Rangos plausibles por pozo', () => {
   })
 })
 
-describe('Última lectura — anular o corregir', () => {
-  it('sin lecturas no hay nada que anular: el panel no aparece', () => {
-    renderPage([])
+describe('Corregir una lectura: llega desde el Home con sus datos (el panel Corregir/Anular ya no está en Registro)', () => {
+  /** Registro abierto como lo deja el Home al corregir: con la lectura anulada en el state de la navegación. */
+  function renderDesdeHome(lecturas: unknown[], corregir: unknown) {
+    lecturasMock.mockReturnValue({ lecturas, loading: false })
+    render(<MemoryRouter initialEntries={[{ pathname: '/registro/p1', state: { corregir } }]}><RegistroPage /></MemoryRouter>)
+  }
+  const ANULADA = lectura(3)
+  const ACTIVAS = [lectura(1), lectura(2)] // la 3 ya está anulada: no viene en la lista de lecturas que cuentan
+
+  it('el panel "Última lectura" ya no aparece en Registro', () => {
+    renderPage(CON_HISTORIA)
     expect(screen.queryByRole('region', { name: 'Última lectura' })).toBeNull()
   })
 
-  it('con lecturas muestra la ÚLTIMA (número, medidas y presiones) con "Corregir" y "Anular"', () => {
-    renderPage(CON_HISTORIA)
-    const p = screen.getByRole('region', { name: 'Última lectura' })
-    expect(p).toHaveTextContent('Última lectura · #3')
-    expect(p).toHaveTextContent('Tanque 2: 3')
-    expect(p).toHaveTextContent('Pf 300')
-    expect(p).toHaveTextContent('P.Cab 540')
-    expect(within(p).getByRole('button', { name: 'Corregir' })).toBeInTheDocument()
-    expect(within(p).getByRole('button', { name: 'Anular' })).toBeInTheDocument()
-  })
-
-  it('anular EXIGE un motivo (mínimo 3 letras) y no escribe nada hasta confirmar', async () => {
-    renderPage(CON_HISTORIA)
-    const user = userEvent.setup()
-    const p = screen.getByRole('region', { name: 'Última lectura' })
-    await user.click(within(p).getByRole('button', { name: 'Anular' }))
-    const confirmar = within(p).getByRole('button', { name: 'Anular lectura' })
-    expect(confirmar).toBeDisabled()
-    await user.type(within(p).getByLabelText(/qué estaba mal/i), 'ab')
-    expect(confirmar).toBeDisabled()
-    await user.type(within(p).getByLabelText(/qué estaba mal/i), 'c')
-    expect(confirmar).toBeEnabled()
-    expect(batchCommit).not.toHaveBeenCalled()
-  })
-
-  it('anular NO borra la lectura: la marca (quién, cuándo, por qué) y resta su hora a horasEvaluadas, en un solo lote', async () => {
-    renderPage(CON_HISTORIA)
-    const user = userEvent.setup()
-    const p = screen.getByRole('region', { name: 'Última lectura' })
-    await user.click(within(p).getByRole('button', { name: 'Anular' }))
-    await user.type(within(p).getByLabelText(/qué estaba mal/i), 'Medí mal el tanque 2')
-    await user.click(within(p).getByRole('button', { name: 'Anular lectura' }))
-
-    await waitFor(() => expect(batchCommit).toHaveBeenCalledTimes(1))
-    expect(batchUpdate).toHaveBeenCalledTimes(2)
-    const [refLectura, datos] = batchUpdate.mock.calls[0]
-    expect(refLectura.ruta).toBe('evaluaciones/ev1/lecturas/l3')
-    expect(datos).toMatchObject({ anulada: true, anuladaPor: 'op1', anuladaMotivo: 'Medí mal el tanque 2' })
-    expect(datos.anuladaEn).toBeInstanceOf(Date)
-    expect(Object.keys(datos).sort()).toEqual(['anulada', 'anuladaEn', 'anuladaMotivo', 'anuladaPor']) // ningún valor medido se toca
-    const [refEval, horas] = batchUpdate.mock.calls[1]
-    expect(refEval.ruta).toBe('evaluaciones/ev1')
-    expect(horas).toEqual({ horasEvaluadas: { incremento: -1 } })
-    expect(await screen.findByText(/Lectura #3 anulada\. Ya no cuenta en el promedio/)).toBeInTheDocument()
-  })
-
-  it('un permiso denegado se avisa y no deja a medias', async () => {
-    batchCommit.mockRejectedValueOnce({ code: 'permission-denied' })
-    renderPage(CON_HISTORIA)
-    const user = userEvent.setup()
-    const p = screen.getByRole('region', { name: 'Última lectura' })
-    await user.click(within(p).getByRole('button', { name: 'Anular' }))
-    await user.type(within(p).getByLabelText(/qué estaba mal/i), 'prueba')
-    await user.click(within(p).getByRole('button', { name: 'Anular lectura' }))
-    expect(await screen.findByText('No tienes permiso para anular esta lectura.')).toBeInTheDocument()
-  })
-
-  it('corregir: anula la lectura y carga sus datos en el formulario (medida, AyS deducido, gas y presiones)', async () => {
-    renderPage(CON_HISTORIA)
-    const user = userEvent.setup()
-    const p = screen.getByRole('region', { name: 'Última lectura' })
-    await user.click(within(p).getByRole('button', { name: 'Corregir' }))
-    await user.type(within(p).getByLabelText(/qué estaba mal/i), 'Medida mal leída')
-    await user.click(within(p).getByRole('button', { name: 'Anular y corregir' }))
-
-    await waitFor(() => expect(batchCommit).toHaveBeenCalledTimes(1))
-    expect(batchUpdate.mock.calls[0][1]).toMatchObject({ anulada: true, anuladaMotivo: 'Medida mal leída' })
+  it('carga la lectura anulada en el formulario (medida, AyS deducido, gas y presiones) y avisa que se está corrigiendo', async () => {
+    renderDesdeHome(ACTIVAS, ANULADA)
     expect(await screen.findByText(/Lectura #3 anulada\. Sus datos están cargados abajo/)).toBeInTheDocument()
     expect(entrada('Medida Final (pulg)', 1)).toHaveValue(3)
     expect(entrada('AyS (%)', 1)).toHaveValue(10) // 12.48 / 124.8 = 10 %: las lecturas viejas no guardaron aysPct
@@ -242,13 +185,8 @@ describe('Última lectura — anular o corregir', () => {
     expect(screen.getByText(/Estás corrigiendo la lectura anulada #3/)).toBeInTheDocument()
   })
 
-  it('la lectura corregida se guarda enlazada a la anulada (corrigeA) y ya guarda el AyS % usado', async () => {
-    renderPage(CON_HISTORIA)
-    const user = userEvent.setup()
-    const p = screen.getByRole('region', { name: 'Última lectura' })
-    await user.click(within(p).getByRole('button', { name: 'Corregir' }))
-    await user.type(within(p).getByLabelText(/qué estaba mal/i), 'Medida mal leída')
-    await user.click(within(p).getByRole('button', { name: 'Anular y corregir' }))
+  it('la lectura corregida se guarda enlazada a la anulada (corrigeA) con el AyS % usado', async () => {
+    renderDesdeHome(ACTIVAS, ANULADA)
     await screen.findByText(/Sus datos están cargados abajo/)
     await escribe('Medida Final (pulg)', '4', 1)
     await guardarLectura()
@@ -256,15 +194,44 @@ describe('Última lectura — anular o corregir', () => {
     const guardada = addDocMock.mock.calls[0][1]
     expect(guardada.corrigeA).toBe('l3')
     expect(guardada.tanques.find((t: any) => t.tanqueId === 't2')).toMatchObject({ mf: 4, aysPct: 10 })
-    // tras guardar ya no se está "corrigiendo"
     await waitFor(() => expect(screen.queryByText(/Estás corrigiendo la lectura anulada/)).toBeNull())
   })
 
-  it('una lectura normal se guarda SIN corrigeA', async () => {
+  it('una lectura normal (sin venir del Home) se guarda SIN corrigeA', async () => {
     renderPage(CON_HISTORIA)
     await capturaCorrecta()
     await guardarLectura()
     await waitFor(() => expect(addDocMock).toHaveBeenCalledTimes(1))
     expect(addDocMock.mock.calls[0][1]).not.toHaveProperty('corrigeA')
+  })
+})
+
+describe('Confirmación — marca horaria repetida (requisito 1)', () => {
+  /** Lecturas del ciclo con la última tomada AHORA (misma hora entera que la que se va a guardar). */
+  const conUltimaAhora = () => [lectura(1), lectura(2), lectura(3, { timestamp: new Date() })]
+
+  it('si ya hay una lectura de la misma hora, pide confirmar y dice cuál es (aunque todo lo demás esté bien)', async () => {
+    renderPage(conUltimaAhora())
+    await capturaCorrecta()
+    await userEvent.setup().click(screen.getByRole('button', { name: /^guardar lectura$/i }))
+    expect(addDocMock).not.toHaveBeenCalled()
+    expect(dialogo()).toHaveTextContent(/Ya existe la lectura #3 de las \d{2}:00: esta tendría la misma hora y podría ser un duplicado\./)
+  })
+
+  it('el operador puede guardar igual ("Guardar de todos modos")', async () => {
+    renderPage(conUltimaAhora())
+    await capturaCorrecta()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /^guardar lectura$/i }))
+    await user.click(within(dialogo()!).getByRole('button', { name: 'Guardar de todos modos' }))
+    await waitFor(() => expect(addDocMock).toHaveBeenCalledTimes(1))
+  })
+
+  it('con la última lectura de una hora anterior no hay aviso y se guarda directo', async () => {
+    renderPage(CON_HISTORIA) // sus lecturas son de noviembre de 2026, no de la hora actual
+    await capturaCorrecta()
+    await userEvent.setup().click(screen.getByRole('button', { name: /^guardar lectura$/i }))
+    expect(dialogo()).toBeNull()
+    await waitFor(() => expect(addDocMock).toHaveBeenCalledTimes(1))
   })
 })

@@ -1,13 +1,13 @@
 // src/pages/AnalyticsPage.tsx
 //
 // Exclusiva SUP_AREA/GERENTE (App.tsx la protege con RutaSoloGestion,
-// igual que Aprobaciones y Usuarios). KPIs reales vía useAnalyticsData
-// — nada de cifras inventadas. Los gráficos de línea/barras quedan
-// como placeholder honesto (sin librería de gráficos en el proyecto
-// todavía) en vez de fabricar un gráfico con datos falsos.
+// igual que Aprobaciones y Usuarios). KPIs y gráficos reales vía
+// useAnalyticsData — nada de cifras inventadas: Producción por Día y
+// Aprobaciones por Supervisor se calculan sobre las evaluaciones reales
+// (utils/graficosAnalytics.ts) y se dibujan con recharts.
 
 import { useMemo } from 'react'
-import { FiDroplet, FiTrendingUp, FiCheckCircle, FiClock, FiBarChart2 } from 'react-icons/fi'
+import { FiDroplet, FiTrendingUp, FiCheckCircle, FiClock } from 'react-icons/fi'
 import { useAuth } from '../hooks/useAuth'
 import { useAnalyticsData } from '../hooks/useAnalyticsData'
 import { usePozosVisibles } from '../hooks/usePozosVisibles'
@@ -15,6 +15,9 @@ import Header from '../components/common/Header'
 import EstadoBadge from '../components/common/EstadoBadge'
 import Sidebar from '../components/common/Sidebar'
 import MetricCard from '../components/dashboard/MetricCard'
+import { GraficoProduccionDia, GraficoAprobaciones } from '../components/dashboard/GraficosAnalytics'
+import { useNombresUsuarios } from '../hooks/useNombresUsuarios'
+import { aprobacionesPorSupervisor, etiquetaSupervisor, produccionPorDia } from '../utils/graficosAnalytics'
 
 function fecha(valor: any): string {
   if (!valor) return '—'
@@ -32,6 +35,11 @@ export default function AnalyticsPage() {
     for (const p of pozos) map[p.id] = p.nombre
     return map
   }, [pozos])
+
+  // Gráficos: producción por día (últimos 14 días) y aprobaciones/rechazos por supervisor, sobre las evaluaciones visibles.
+  const produccionDia = useMemo(() => produccionPorDia(evaluaciones, 14), [evaluaciones])
+  const aprobaciones = useMemo(() => aprobacionesPorSupervisor(evaluaciones), [evaluaciones])
+  const nombres = useNombresUsuarios(aprobaciones.map((a) => a.uid))
 
   const recientes = useMemo(
     () =>
@@ -93,15 +101,15 @@ export default function AnalyticsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
               <h2 className="text-sm font-semibold text-slate-300 mb-3">Producción por Día</h2>
-              <div className="h-48 flex items-center justify-center gap-2 text-slate-500 text-sm">
-                <FiBarChart2 aria-hidden="true" /> Gráfico pendiente — sin librería de gráficos en el proyecto todavía
-              </div>
+              {loading ? <p className="h-48 flex items-center justify-center text-sm text-slate-500">Cargando...</p> : <GraficoProduccionDia datos={produccionDia} />}
             </div>
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
               <h2 className="text-sm font-semibold text-slate-300 mb-3">Aprobaciones por Supervisor</h2>
-              <div className="h-48 flex items-center justify-center gap-2 text-slate-500 text-sm">
-                <FiBarChart2 aria-hidden="true" /> Gráfico pendiente — sin librería de gráficos en el proyecto todavía
-              </div>
+              {loading ? (
+                <p className="h-48 flex items-center justify-center text-sm text-slate-500">Cargando...</p>
+              ) : (
+                <GraficoAprobaciones filas={aprobaciones} etiqueta={(f) => etiquetaSupervisor(f, nombres, user?.uid)} />
+              )}
             </div>
           </div>
 

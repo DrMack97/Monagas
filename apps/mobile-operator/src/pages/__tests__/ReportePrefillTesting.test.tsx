@@ -87,23 +87,23 @@ describe('Reporte — prefill de los datos del testing', () => {
   it('la fecha de culminación precargada se puede borrar y entonces la línea de culminación del reporte queda en blanco', async () => {
     const f = await abrir(ANTERIOR)
     await f.user.click(screen.getByRole('button', { name: /^calcular promedio$/i }))
-    expect(textoWhatsApp()).toContain('Fecha de Culminación: 06/11/2026')
+    expect(textoWhatsApp()).toContain('*Fecha de Culminación:* 06/11/2026')
 
     await f.user.clear(f.fin())
     expect(f.fin()).toHaveValue('')
     expect(f.fin()).toHaveAttribute('data-prefill', 'false') // no se vuelve a rellenar
-    expect(textoWhatsApp().split('\n')).toContain('Fecha de Culminación:')
+    expect(textoWhatsApp().split('\n')).toContain('*Fecha de Culminación:*')
   })
 
   it('el texto de WhatsApp lleva los datos precargados sin que el operador escriba nada', async () => {
     const f = await abrir(ANTERIOR)
     await f.user.click(screen.getByRole('button', { name: /^calcular promedio$/i }))
     const t = textoWhatsApp()
-    expect(t).toContain('Fecha Inicio de Well de Testing: 09/10/2026')
-    expect(t).toContain(`Actual: ${ANTERIOR.estadoActual}`)
-    expect(t).toContain(`ASUNTO: ${ANTERIOR.asunto}`)
-    expect(t).toContain(`Plan: ${ANTERIOR.plan}`)
-    expect(t).toContain('· API: 38.6°')
+    expect(t).toContain('*Fecha Inicio de Well de Testing:* 09/10/2026')
+    expect(t).toContain(`*Actual:* ${ANTERIOR.estadoActual}`)
+    expect(t).toContain(`*ASUNTO:* ${ANTERIOR.asunto}`)
+    expect(t).toContain(`*Plan:* ${ANTERIOR.plan}`)
+    expect(t).toContain('· *API:* 38.6°')
   })
 
   it('al guardar el avance se guardan con su tipo correcto (fechas como fecha, API como número)', async () => {
@@ -122,6 +122,6 @@ describe('Reporte — prefill de los datos del testing', () => {
     const user = userEvent.setup()
     render(<ReportePage pozoId="p1" evalId="e1" />)
     await user.click(screen.getByRole('button', { name: /^calcular promedio$/i }))
-    expect(textoWhatsApp()).toContain(`Plan: ${ANTERIOR.plan}`)
+    expect(textoWhatsApp()).toContain(`*Plan:* ${ANTERIOR.plan}`)
   })
 })

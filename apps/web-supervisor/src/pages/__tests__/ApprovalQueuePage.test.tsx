@@ -34,7 +34,7 @@ jest.mock('../../hooks/useApprovals', () => ({
   useApprovals: () => ({
     loading: false, error: null, procesando: false, aprobar: jest.fn(), rechazar: jest.fn(),
     pendientes: [{
-      id: 'ev1', pozoId: 'p1', estado: 'PENDIENTE_SUPERVISOR', zona: zonaEval, fechaCierre: new Date(2026, 10, 8),
+      id: 'ev1', pozoId: 'p1', operadorId: 'op1', estado: 'PENDIENTE_SUPERVISOR', zona: zonaEval, fechaCierre: new Date(2026, 10, 8),
       ...(conResultados && { resultados: { bpdPromedio: 240, netosPromedio: 240, qgPromedio: 3, aysBls: 0, proyeccion24H: 5760, horasTotales: 3, tipoCalculo: 'FINAL_24H', calculadoEn: new Date(), ...(recalculado && { recalculadoEn: new Date(), recalculadoPor: 'sup1' }) } }),
     }],
   }),
@@ -236,19 +236,103 @@ describe('conservar el valor original al corregir (historial de correcciones)', 
   })
 })
 
-describe('lecturas anuladas por el Operador', () => {
-  it('se listan aparte, con su motivo, como constancia (no están en la tabla de lecturas)', async () => {
-    anuladas = [{ id: 'x1', hora: 4, timestamp: new Date(), anulada: true, anuladaMotivo: 'Medí mal el tanque 2', anuladaEn: new Date(2026, 10, 9, 10, 0), tanques: [], operativos: { pCab: 0, pSep: 0 } }]
+describe('lecturas anuladas (por el Operador o por un supervisor)', () => {
+  it('se listan aparte, con su motivo y quién las anuló, como constancia (no están en la tabla de lecturas)', async () => {
+    anuladas = [
+      { id: 'x1', hora: 4, timestamp: new Date(), anulada: true, anuladaPor: 'op1', anuladaMotivo: 'Medí mal el tanque 2', anuladaEn: new Date(2026, 10, 9, 10, 0), tanques: [], operativos: { pCab: 0, pSep: 0 } },
+      { id: 'x2', hora: 5, timestamp: new Date(), anulada: true, anuladaPor: 'sup1', anuladaMotivo: 'Duplicada', anuladaEn: new Date(2026, 10, 9, 11, 0), tanques: [], operativos: { pCab: 0, pSep: 0 } },
+    ]
     await abrirDetalle()
-    const bloque = screen.getByLabelText('Lecturas anuladas por el Operador')
-    expect(within(bloque).getByText(/El Operador anuló 1 lectura \(no cuentan en los cálculos/)).toBeInTheDocument()
-    expect(within(bloque).getByText(/#4 · Medí mal el tanque 2/)).toBeInTheDocument()
+    const bloque = screen.getByLabelText('Lecturas anuladas')
+    expect(within(bloque).getByText(/2 lecturas anuladas \(no cuentan en los cálculos/)).toBeInTheDocument()
+    expect(within(bloque).getByText(/#4 · Medí mal el tanque 2 · por el Operador/)).toBeInTheDocument()
+    expect(within(bloque).getByText(/#5 · Duplicada · por un supervisor/)).toBeInTheDocument()
     // la tabla sigue mostrando solo las 3 lecturas que cuentan
     expect(screen.getAllByRole('button', { name: /corregir lectura/i })).toHaveLength(3)
   })
 
   it('sin anuladas no aparece el bloque', async () => {
     await abrirDetalle()
-    expect(screen.queryByLabelText('Lecturas anuladas por el Operador')).toBeNull()
+    expect(screen.queryByLabelText('Lecturas anuladas')).toBeNull()
+  })
+})
+
+describe('suprimir una fila (requisito 1 del informe 1.0.10)', () => {
+  async function abrirFormularioDeSuprimir(n = 0) {
+    const user = await abrirDetalle()
+    await user.click(screen.getAllByRole('button', { name: /^suprimir lectura #\d+$/i })[n])
+    return user
+  }
+
+  it('cada fila trae su botón "Suprimir lectura", junto al de corregir', async () => {
+    await abrirDetalle()
+    expect(screen.getAllByRole('button', { name: /^suprimir lectura #\d+$/i })).toHaveLength(3)
+  })
+
+  it('exige un motivo (3 letras o más) y no escribe nada hasta confirmar', async () => {
+    const user = await abrirFormularioDeSuprimir()
+    const confirmar = screen.getByRole('button', { name: 'Suprimir lectura' })
+    expect(confirmar).toBeDisabled()
+    await user.type(screen.getByLabelText(/motivo \(obligatorio\)/i), 'ab')
+    expect(confirmar).toBeDisabled()
+    await user.type(screen.getByLabelText(/motivo \(obligatorio\)/i), 'c')
+    expect(confirmar).toBeEnabled()
+    expect(lote.commit).not.toHaveBeenCalled()
+  })
+
+  it('NO borra la lectura: la marca anulada (quién, cuándo, por qué) y recalcula los promedios SIN ella, en un solo lote', async () => {
+    const user = await abrirFormularioDeSuprimir(0) // la lectura 1 (240 Bpd)
+    await user.type(screen.getByLabelText(/motivo \(obligatorio\)/i), 'Lectura duplicada')
+    await user.click(screen.getByRole('button', { name: 'Suprimir lectura' }))
+
+    expect(lote.commit).toHaveBeenCalledTimes(1)
+    const upd = actualizacionDe('evaluaciones/ev1/lecturas/l1')!
+    expect(upd).toMatchObject({ anulada: true, anuladaPor: 'sup1', anuladaMotivo: 'Lectura duplicada' })
+    expect(upd.anuladaEn).toBeInstanceOf(Date)
+    expect(Object.keys(upd).sort()).toEqual(['anulada', 'anuladaEn', 'anuladaMotivo', 'anuladaPor']) // ningún valor medido se toca
+    // promedios con las otras dos lecturas (240 y 240 Bpd; Qg solo de la lectura 2 con gas = 4)
+    const evalUpd = actualizacionDe('evaluaciones/ev1')!
+    expect(evalUpd['resultados.bpdPromedio']).toBeCloseTo(240, 6)
+    expect(evalUpd['resultados.qgPromedio']).toBeCloseTo(4, 6)
+    expect(evalUpd['resultados.recalculadoPor']).toBe('sup1')
+    expect(evalUpd['resultados.recalculadoEn']).toBeInstanceOf(Date)
+  })
+
+  it('al suprimir una lectura con un valor distinto el promedio cambia (prueba de que usa las demás lecturas)', async () => {
+    const original = LECTURAS[1].tanques
+    ;(LECTURAS[1] as any).tanques = [{ ...tanque(480, 480) }] // la lectura 2 sube a 480 Bpd
+    try {
+      const user = await abrirFormularioDeSuprimir(1) // se suprime precisamente la de 480
+      await user.type(screen.getByLabelText(/motivo \(obligatorio\)/i), 'Medida mal leída')
+      await user.click(screen.getByRole('button', { name: 'Suprimir lectura' }))
+      expect(actualizacionDe('evaluaciones/ev1')!['resultados.bpdPromedio']).toBeCloseTo(240, 6) // (240 + 240) / 2, sin el 480
+    } finally {
+      ;(LECTURAS[1] as any).tanques = original
+    }
+  })
+
+  it('si la evaluación aún no trae resultados solo se marca la lectura (no hay promedios que mantener)', async () => {
+    conResultados = false
+    const user = await abrirFormularioDeSuprimir()
+    await user.type(screen.getByLabelText(/motivo \(obligatorio\)/i), 'Lectura duplicada')
+    await user.click(screen.getByRole('button', { name: 'Suprimir lectura' }))
+    expect(actualizacionDe('evaluaciones/ev1/lecturas/l1')).toBeDefined()
+    expect(actualizacionDe('evaluaciones/ev1')).toBeUndefined()
+  })
+
+  it('si la regla lo rechaza (permiso) se avisa y el formulario sigue abierto', async () => {
+    lote.commit.mockRejectedValueOnce({ code: 'permission-denied' })
+    const user = await abrirFormularioDeSuprimir()
+    await user.type(screen.getByLabelText(/motivo \(obligatorio\)/i), 'Lectura duplicada')
+    await user.click(screen.getByRole('button', { name: 'Suprimir lectura' }))
+    expect(await screen.findByText('No tienes permiso para suprimir esta lectura.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/motivo \(obligatorio\)/i)).toBeInTheDocument()
+  })
+
+  it('"Cancelar" cierra el formulario sin escribir nada', async () => {
+    const user = await abrirFormularioDeSuprimir()
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByLabelText(/motivo \(obligatorio\)/i)).toBeNull()
+    expect(lote.commit).not.toHaveBeenCalled()
   })
 })

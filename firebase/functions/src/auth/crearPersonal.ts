@@ -20,6 +20,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore, FieldValue } from 'firebase-admin/firestore'
 import { logger } from 'firebase-functions/v2'
+import { claveDeCreacion } from './claveTemporal'
 
 const ROLES_AUTORIZADOS = ['SUP_AREA', 'GERENTE'] as const
 const ROLES_CREABLES = ['OPERADOR', 'SUP_CAMPO'] as const
@@ -27,7 +28,11 @@ const ROLES_CREABLES = ['OPERADOR', 'SUP_CAMPO'] as const
 interface CrearPersonalRequest {
   nombre: string
   email: string
-  password: string
+  /**
+   * Opcional: si no se manda, la cuenta se crea con una clave aleatoria que nadie ve y el usuario define la suya con el
+   * correo de Firebase (ver claveTemporal.ts). Sigue aceptándose por compatibilidad.
+   */
+  password?: string
   rol: 'OPERADOR' | 'SUP_CAMPO'
   pozoId: string
 }
@@ -44,7 +49,7 @@ export const crearPersonal = onCall<CrearPersonalRequest>(async (request) => {
   }
 
   const { nombre, email, password, rol, pozoId } = request.data
-  if (!nombre || !email || !password || !rol || !pozoId) {
+  if (!nombre || !email || !rol || !pozoId) {
     throw new HttpsError('invalid-argument', 'Faltan campos obligatorios.')
   }
 
@@ -64,7 +69,14 @@ export const crearPersonal = onCall<CrearPersonalRequest>(async (request) => {
     throw new HttpsError('permission-denied', 'Ese pozo no pertenece a tu zona.')
   }
 
-  const userRecord = await getAuth().createUser({ email, password, displayName: nombre })
+  let acceso
+  try {
+    acceso = claveDeCreacion(password)
+  } catch (err) {
+    throw new HttpsError('invalid-argument', (err as Error).message)
+  }
+
+  const userRecord = await getAuth().createUser({ email, password: acceso.clave, displayName: nombre })
 
   // Crear el documento en /usuarios — dispara assignRole automáticamente
   await db.collection('usuarios').doc(userRecord.uid).set({
@@ -86,5 +98,6 @@ export const crearPersonal = onCall<CrearPersonalRequest>(async (request) => {
     `crearPersonal: ${userRecord.uid} (${rol}) creado por ${request.auth.uid} (${callerRol}), asignado a ${pozoId}`
   )
 
-  return { success: true, uid: userRecord.uid }
+  // `definirClavePorCorreo`: la clave la generó el servidor; el panel debe enviar al usuario el correo para que defina la suya.
+  return { success: true, uid: userRecord.uid, definirClavePorCorreo: acceso.generada }
 })

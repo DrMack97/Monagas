@@ -54,7 +54,9 @@ Por cada evaluación pendiente puedes:
   separado, y **corregir** valores puntuales (Bph/Bpd/Netos por tanque,
   presión de cabezal y separador) si detectas un error de captura — esto
   es una corrección administrativa de un valor que quedó mal cargado, no
-  un recálculo automático.
+  un recálculo automático. El valor original se conserva en el historial de la lectura.
+- **Suprimir** una fila (icono de papelera) si es un duplicado o un registro erróneo: pide un motivo, **no borra** la lectura (queda
+  como constancia, listada al pie con quién la anuló) y recalcula los promedios sin ella. Solo mientras la evaluación está pendiente.
 - **Aprobar** — la evaluación pasa a Aprobada y, después, a Oficial.
 - **Rechazar**, con un motivo obligatorio — vuelve al Operador como
   EN_CURSO para que la corrija y la vuelva a cerrar.
@@ -73,8 +75,11 @@ se desbloquean desde el candado de la barra de direcciones.
 Supervisor de Campo no tiene esta pantalla; no elige con quién trabaja.
 
 - **+ Nuevo Personal** — crea un Operador o un Supervisor de Campo
-  (nombre, correo, contraseña temporal, y el pozo al que queda asignado).
-  Área solo puede crear dentro de su propia zona.
+  (nombre, correo y el pozo al que queda asignado). **No defines contraseña:**
+  la persona recibe un correo para definir la suya y, hasta que lo haga, no
+  puede iniciar sesión. Área solo puede crear dentro de su propia zona.
+- **Correo de acceso** — reenvía ese correo a una persona ya creada (si no le
+  llegó o caducó). Detalle del flujo: `docs/technical/verificacion-usuarios-correo-sms.md`.
 - **Reasignar** — mueve a alguien de un pozo a otro, o lo libera sin
   asignarle uno nuevo todavía.
 - **Desactivar / Reactivar** — le quita (o devuelve) el acceso a la

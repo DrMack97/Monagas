@@ -236,34 +236,46 @@ export function construirReporteEstandar(datos: DatosReporteEstandar): ReporteEs
 /**
  * Texto para WhatsApp (reporte a PDVSA): sigue la plantilla EXACTA que pide el cliente (2026-11-23). Regla de la plantilla:
  * si la información que cubre una etiqueta no existe, la etiqueta se queda en blanco (sin "—", sin unidad y sin valor inventado).
- * Sin negritas: la plantilla es texto plano con viñetas "·".
+ * Formato PDVSA (2026-11-29): negritas de WhatsApp (*...*) en los títulos, en todas las etiquetas y en los valores clave del
+ * reporte (caudal líquido, desplazado, QG y volúmenes de tanques); los datos escritos por el operador van sin negrita. Las
+ * viñetas son "·" y los bloques van separados por una línea en blanco.
  */
 export function construirTextoWhatsApp(datos: DatosReporteEstandar): string {
   const d = derivar(datos)
   const { pozo, reporte, ultima } = d
-  const blanco = (s: string | undefined): string => (s && s.trim() ? s.trim() : '')
-  /** "Etiqueta: valor unidad"; sin valor, solo "Etiqueta:". */
-  const l = (etiqueta: string, valor: string, unidad = '', sep = ': '): string =>
-    valor === '' ? `${etiqueta.trimEnd()}${sep.trimEnd()}` : `${etiqueta}${sep}${valor}${unidad}`
-  const vi = (etiqueta: string, valor: string, unidad = ''): string => '· ' + l(etiqueta, valor, unidad)
+  // Un asterisco escrito por el operador rompería el formato de WhatsApp: se quita.
+  const blanco = (s: string | undefined): string => (s && s.trim() ? s.trim().replace(/\*/g, '') : '')
+  /** Negrita de WhatsApp. */
+  const b = (t: string): string => `*${t}*`
+  /**
+   * "*Etiqueta:* valor unidad"; sin valor, solo "*Etiqueta:*". La etiqueta siempre va en negrita; el valor, solo si es "clave"
+   * (cifras calculadas del reporte). Lo escrito por el operador nunca va en negrita.
+   */
+  const l = (etiqueta: string, valor: string, unidad = '', sep = ': ', clave = false): string => {
+    const et = b(`${etiqueta}${sep}`.trimEnd())
+    if (valor === '') return et
+    const v = `${valor}${unidad}`
+    return `${et} ${clave ? b(v) : v}`
+  }
+  const vi = (etiqueta: string, valor: string, unidad = '', clave = false): string => '· ' + l(etiqueta, valor, unidad, ': ', clave)
   const num = (n: number | undefined, f: (x: number) => string): string => (n === undefined || !Number.isFinite(n) ? '' : f(n))
   const gas = ultima?.gas
   const hayCaudal = d.bpd > 0
 
   const lineas: string[] = [
-    'GERENCIA DE PRODUCCIÓN DIV PDM',
-    'REPORTE OPERACIONES DE WT',
+    b('GERENCIA DE PRODUCCIÓN DIV PDM'),
+    b('REPORTE OPERACIONES DE WT'),
     l('EMPRESA', blanco(pozo.empresa)),
     l('Equipo', blanco(pozo.equipo), '', ' : '),
     l('Pozo', blanco(pozo.nombre)),
     l('Fecha', fecha(d.horaReporte)),
     l('Hora', `${hora(d.horaReporte)} Hrs`),
     '',
-    'Supv.Produccion PDVSA',
+    b('Supv.Produccion PDVSA'),
     l('Diurno', blanco(reporte.supervisorPDVSA)),
     l('Nocturno', blanco(reporte.supervisorPDVSANocturno)),
     '',
-    'Supv. Well Testing :',
+    b('Supv. Well Testing :'),
     l('Diurno', blanco(reporte.cuadrillaDiurno)),
     l('Nocturno', blanco(reporte.cuadrillaNocturno)),
     '',
@@ -274,32 +286,32 @@ export function construirTextoWhatsApp(datos: DatosReporteEstandar): string {
     l('ASUNTO', blanco(reporte.asunto)),
     l('Plan', blanco(reporte.plan)),
     '',
-    'Parametros:',
+    b('Parametros:'),
     vi('P.Cab', num(ultima?.operativos.pCab, (n) => trim(n, 1)), ' PSI'),
     vi('Red', blanco(pozo.reductorPulgadas)),
     vi('P.Sep', num(ultima?.operativos.pSep, (n) => trim(n, 1)), ' PSI'),
-    vi('Bph', hayCaudal ? trim(d.bph) : '', ' bls'),
-    vi('Bpd', hayCaudal ? trim(d.bpd) : '', ' bls'),
-    vi('T.Desp general', num(d.despachado, (n) => fijo(n, 2)), ' bls'),
+    vi('Bph', hayCaudal ? trim(d.bph) : '', ' bls', true),
+    vi('Bpd', hayCaudal ? trim(d.bpd) : '', ' bls', true),
+    vi('T.Desp general', num(d.despachado, (n) => fijo(n, 2)), ' bls', true),
     '',
-    'Caudal De Gas:',
+    b('Caudal De Gas:'),
     vi('Meter Run', pozo.meterRun ? `${fijo(pozo.meterRun, 3)}"` : ''),
     vi('Placa Orificio', pozo.diamOrif ? `${fijo(pozo.diamOrif, 3)}"` : ''),
     vi('P. Estática', num(gas?.pf, (n) => trim(n, 1)), ' PSI'),
     vi('Dif', num(gas?.hw, (n) => trim(n, 2)), ' inH2O'),
     vi('GE', num(gas?.gg, (n) => fijo(n, 2))),
-    vi('QG', num(d.qg, (n) => fijo(n, 2)), ' MMSCFD'),
+    vi('QG', num(d.qg, (n) => fijo(n, 2)), ' MMSCFD', true),
     vi('API', reporte.tipoFluido ? trim(reporte.tipoFluido.api, 1) : '', '°'),
     vi('BSW', hayCaudal ? trim(d.bsw, 1) : '', ' %H2o'),
     '',
-    'Tanques:',
-    ...d.tanquesPozo.map((_, i) => vi(`Tanque #${i + 1}`, num(d.volumenTanques[i], (n) => trim(n)), ' Bls')),
-    vi('T.Existente', num(d.existencia, (n) => trim(n)), ' Bls'),
-    vi('T.Trasegable', num(d.trasegable, (n) => trim(n)), ' Bls'),
-    vi('T/Trasegado', num(d.totalTrasegado, (n) => fijo(n, 2)), ' Bls'),
+    b('Tanques:'),
+    ...d.tanquesPozo.map((_, i) => vi(`Tanque #${i + 1}`, num(d.volumenTanques[i], (n) => trim(n)), ' Bls', true)),
+    vi('T.Existente', num(d.existencia, (n) => trim(n)), ' Bls', true),
+    vi('T.Trasegable', num(d.trasegable, (n) => trim(n)), ' Bls', true),
+    vi('T/Trasegado', num(d.totalTrasegado, (n) => fijo(n, 2)), ' Bls', true),
     '',
     vi('Nivel de celler', num(reporte.nivelCellar, (n) => trim(n, 0)), '%'),
-    vi('Total de Viajes Vacuum', reporte.viajesVacuum !== undefined ? String(reporte.viajesVacuum) : ''),
+    vi('Total de Viajes Vacuum', reporte.viajesVacuum !== undefined ? String(reporte.viajesVacuum) : '', '', true),
     vi('Viaje de Vacuum en 24 horas', d.viajes.length > 0 ? dosDigitos(d.viajes.length) : ''),
   ]
 
@@ -310,7 +322,7 @@ export function construirTextoWhatsApp(datos: DatosReporteEstandar): string {
     const fh = v ? aDate(v.fechaHora) : undefined
     lineas.push(
       '',
-      `${ordinal(i + 1)}. Viaje:`,
+      b(`${ordinal(i + 1)}. Viaje:`),
       vi('Fecha', fh ? fecha(fh) : ''),
       vi('Hora', fh ? `${hora(fh)} Hrs` : ''),
       vi('Empresa', blanco(v?.empresa)),

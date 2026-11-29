@@ -17,7 +17,7 @@
 // página más allá de que la evaluación desaparece de la cola.
 
 import { Fragment, useMemo, useState } from 'react'
-import { FiCheck, FiX, FiAlertTriangle, FiInbox, FiChevronDown, FiChevronUp, FiEdit2 } from 'react-icons/fi'
+import { FiCheck, FiX, FiAlertTriangle, FiInbox, FiChevronDown, FiChevronUp, FiEdit2, FiTrash2 } from 'react-icons/fi'
 import { doc, writeBatch } from 'firebase/firestore'
 import { db } from '../services/firebase'
 import { useAuth } from '../hooks/useAuth'
@@ -53,6 +53,19 @@ function fecha(d: Date | undefined): string {
 // completa (calcTanque) fielmente desde aquí. Esto es una corrección
 // administrativa de "este número está mal, el correcto es este otro",
 // no un recálculo científico.
+/** Campos de resultados que el panel puede reescribir (los de canCorregirResultados) más quién y cuándo recalculó. */
+function camposDePromedio(prom: ReturnType<typeof calcularPromedioEvaluacion>, uid: string) {
+  return {
+    'resultados.bpdPromedio': prom.bpdPromedio,
+    'resultados.netosPromedio': prom.netosPromedio,
+    'resultados.qgPromedio': prom.qgPromedio,
+    'resultados.aysBls': prom.aysBls,
+    'resultados.proyeccion24H': prom.proyeccion24H,
+    'resultados.recalculadoEn': new Date(),
+    'resultados.recalculadoPor': uid,
+  }
+}
+
 function FilaLecturaEditable({
   evalId,
   lectura,
@@ -78,6 +91,10 @@ function FilaLecturaEditable({
   const [pSep, setPSep] = useState(String(lectura.operativos.pSep))
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Suprimir la fila (requisito 1 del informe 1.0.10): se ANULA con motivo; no se borra (queda como constancia) y deja de contar.
+  const [suprimiendo, setSuprimiendo] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const motivoValido = motivo.trim().length >= 3
 
   const netos = lectura.tanques.reduce((acc, t) => acc + t.netos, 0)
   const ts = (lectura.timestamp as any)?.toDate ? (lectura.timestamp as any).toDate() : lectura.timestamp
@@ -116,15 +133,7 @@ function FilaLecturaEditable({
       if (recalcularPromedios && uid) {
         const corregida: ILectura = { ...lectura, tanques, operativos: { ...lectura.operativos, pCab: nuevaPCab, pSep: nuevaPSep } }
         const prom = calcularPromedioEvaluacion(lecturas.map((l) => (l.id === lectura.id ? corregida : l)))
-        lote.update(doc(db, 'evaluaciones', evalId), {
-          'resultados.bpdPromedio': prom.bpdPromedio,
-          'resultados.netosPromedio': prom.netosPromedio,
-          'resultados.qgPromedio': prom.qgPromedio,
-          'resultados.aysBls': prom.aysBls,
-          'resultados.proyeccion24H': prom.proyeccion24H,
-          'resultados.recalculadoEn': new Date(),
-          'resultados.recalculadoPor': uid,
-        })
+        lote.update(doc(db, 'evaluaciones', evalId), camposDePromedio(prom, uid))
       }
       await lote.commit()
       setEditando(false)
@@ -139,8 +148,43 @@ function FilaLecturaEditable({
     }
   }
 
+  /**
+   * Suprime (anula) la fila. La lectura y los promedios (sin esta lectura) se escriben JUNTOS en un lote, igual que al corregir.
+   * Reglas de Firestore: canSuprimirLectura (solo esos 4 campos, uid propio, motivo de 3 a 200 letras, evaluación pendiente) y
+   * canCorregirResultados (solo los promedios y la marca de quién recalculó). El trigger onLecturaEdit vuelve a calcular del lado
+   * del servidor ignorando las anuladas.
+   */
+  async function suprimir() {
+    if (!motivoValido) return
+    setGuardando(true)
+    setError(null)
+    try {
+      if (!uid) throw new Error('Sin sesión')
+      const lote = writeBatch(db)
+      lote.update(doc(db, 'evaluaciones', evalId, 'lecturas', lectura.id), {
+        anulada: true, anuladaEn: new Date(), anuladaPor: uid, anuladaMotivo: motivo.trim(),
+      })
+      if (recalcularPromedios) {
+        const prom = calcularPromedioEvaluacion(lecturas.filter((l) => l.id !== lectura.id))
+        lote.update(doc(db, 'evaluaciones', evalId), camposDePromedio(prom, uid))
+      }
+      await lote.commit()
+      setSuprimiendo(false)
+      setMotivo('')
+    } catch (err: any) {
+      setError(
+        err.code === 'permission-denied'
+          ? 'No tienes permiso para suprimir esta lectura.'
+          : 'No se pudo suprimir la lectura. Intenta de nuevo.'
+      )
+    } finally {
+      setGuardando(false)
+    }
+  }
+
   if (!editando) {
     return (
+      <>
       <tr className="border-b border-slate-900 text-slate-300">
         <td className="py-2 px-1">{lectura.hora}</td>
         <td className="py-2 px-1">{horaEnteraTexto(new Date(ts))}</td>
@@ -156,12 +200,45 @@ function FilaLecturaEditable({
             <span className="block text-slate-400">Corregida {lectura.correcciones.length > 1 ? `${lectura.correcciones.length} veces` : 'una vez'} (el valor original se conserva)</span>
           )}
         </td>
-        <td className="py-2 px-1">
+        <td className="py-2 px-1 whitespace-nowrap">
           <button onClick={() => setEditando(true)} className="text-amber-400" aria-label="Corregir lectura">
             <FiEdit2 aria-hidden="true" />
           </button>
+          <button
+            onClick={() => { setSuprimiendo((v) => !v); setMotivo(''); setError(null) }}
+            className="ml-3 text-slate-400 hover:text-red-400"
+            aria-label={`Suprimir lectura #${lectura.hora}`}
+          >
+            <FiTrash2 aria-hidden="true" />
+          </button>
         </td>
       </tr>
+      {suprimiendo && (
+        <tr className="border-b border-slate-900">
+          <td colSpan={columnas} className="py-3 px-1">
+            <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-2">
+              <p className="text-xs text-slate-400">
+                Suprimir la lectura #{lectura.hora}: no se borra (queda como constancia) pero deja de contar en el promedio, la tabla, el reporte y el Excel.
+              </p>
+              <label htmlFor={`motivo-supr-${lectura.id}`} className="block text-xs text-slate-500">Motivo (obligatorio)</label>
+              <input
+                id={`motivo-supr-${lectura.id}`}
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                maxLength={200}
+                placeholder="Ej.: lectura duplicada"
+                className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-white text-xs"
+              />
+              {error && <p className="text-xs text-red-400">{error}</p>}
+              <div className="flex gap-2">
+                <Button variant="primary" loading={guardando} disabled={!motivoValido} onClick={suprimir}>Suprimir lectura</Button>
+                <Button variant="secondary" disabled={guardando} onClick={() => { setSuprimiendo(false); setMotivo('') }}>Cancelar</Button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      )}
+      </>
     )
   }
 
@@ -230,11 +307,14 @@ function LecturasDrilldown({
   zona,
   uid,
   recalcularPromedios,
+  operadorId,
 }: {
   evalId: string
   zona?: string
   uid: string | null
   recalcularPromedios: boolean
+  /** Para distinguir quién anuló cada lectura: el Operador dueño del ciclo o un supervisor. */
+  operadorId?: string
 }) {
   const { lecturas, anuladas = [], loading, error } = useLecturasEvaluacion(evalId)
   // Norte de Monagas no muestra la columna Netos en la tabla de lecturas (Informe Técnico 04/11/2026).
@@ -297,13 +377,13 @@ function LecturasDrilldown({
         </tbody>
       </table>
       {anuladas.length > 0 && (
-        <div className="mt-3 border-t border-slate-800 pt-2 text-xs text-slate-400 space-y-1" aria-label="Lecturas anuladas por el Operador">
+        <div className="mt-3 border-t border-slate-800 pt-2 text-xs text-slate-400 space-y-1" aria-label="Lecturas anuladas">
           <p className="text-slate-300">
-            El Operador anuló {anuladas.length} {anuladas.length === 1 ? 'lectura' : 'lecturas'} (no cuentan en los cálculos; quedan como constancia):
+            {anuladas.length} {anuladas.length === 1 ? 'lectura anulada' : 'lecturas anuladas'} (no cuentan en los cálculos; quedan como constancia):
           </p>
           {anuladas.map((a) => (
             <p key={a.id}>
-              #{a.hora} · {a.anuladaMotivo ?? 'sin motivo'}
+              #{a.hora} · {a.anuladaMotivo ?? 'sin motivo'} · por {a.anuladaPor && a.anuladaPor === operadorId ? 'el Operador' : 'un supervisor'}
               {a.anuladaEn && ` · ${fecha((a.anuladaEn as any)?.toDate ? (a.anuladaEn as any).toDate() : a.anuladaEn)}`}
             </p>
           ))}
@@ -374,7 +454,7 @@ function TarjetaEvaluacion({
       </button>
 
       {mostrarDetalle && (
-        <LecturasDrilldown evalId={evaluacion.id} zona={evaluacion.zona} uid={uid} recalcularPromedios={!!evaluacion.resultados} />
+        <LecturasDrilldown evalId={evaluacion.id} zona={evaluacion.zona} uid={uid} recalcularPromedios={!!evaluacion.resultados} operadorId={evaluacion.operadorId} />
       )}
 
       {mostrarRechazo ? (

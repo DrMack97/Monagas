@@ -54,81 +54,81 @@ function datosEjemplo(): DatosReporteEstandar {
 
 // Plantilla EXACTA del reporte a PDVSA (pedido del cliente, 2026-11-23). Texto plano, viñetas "·", sin negritas.
 const ESPERADO_EJEMPLO = [
-  'GERENCIA DE PRODUCCIÓN DIV PDM',
-  'REPORTE OPERACIONES DE WT',
-  'EMPRESA: DSI',
-  'Equipo : Well Testing 1440',
-  'Pozo: SBC-61 L',
-  'Fecha: 04/11/2026',
-  'Hora: 08:00 Hrs',
+  '*GERENCIA DE PRODUCCIÓN DIV PDM*',
+  '*REPORTE OPERACIONES DE WT*',
+  '*EMPRESA:* DSI',
+  '*Equipo :* Well Testing 1440',
+  '*Pozo:* SBC-61 L',
+  '*Fecha:* 04/11/2026',
+  '*Hora:* 08:00 Hrs',
   '',
-  'Supv.Produccion PDVSA',
-  'Diurno: Nelson Fajardo',
-  'Nocturno:',
+  '*Supv.Produccion PDVSA*',
+  '*Diurno:* Nelson Fajardo',
+  '*Nocturno:*',
   '',
-  'Supv. Well Testing :',
-  'Diurno: Luis Idrogo',
-  'Nocturno: Pedro Vargas',
+  '*Supv. Well Testing :*',
+  '*Diurno:* Luis Idrogo',
+  '*Nocturno:* Pedro Vargas',
   '',
-  'Fecha Inicio de Well de Testing: 09/10/2026',
-  'Fecha de Culminación:',
+  '*Fecha Inicio de Well de Testing:* 09/10/2026',
+  '*Fecha de Culminación:*',
   '',
-  'Actual: Pozo fluyendo a través del SWT en superficie y quema de gas en sitio.',
-  'ASUNTO: Inicia prueba de producción a las 09:00 am por orden del representante del cliente.',
-  'Plan: Evaluar comportamiento operacional de pozo con unidad WT.',
+  '*Actual:* Pozo fluyendo a través del SWT en superficie y quema de gas en sitio.',
+  '*ASUNTO:* Inicia prueba de producción a las 09:00 am por orden del representante del cliente.',
+  '*Plan:* Evaluar comportamiento operacional de pozo con unidad WT.',
   '',
-  'Parametros:',
-  '· P.Cab: 540 PSI',
-  '· Red: 1"',
-  '· P.Sep: 300 PSI',
-  '· Bph: 5.2 bls',
-  '· Bpd: 124.8 bls',
-  '· T.Desp general: 2,659.92 bls',
+  '*Parametros:*',
+  '· *P.Cab:* 540 PSI',
+  '· *Red:* 1"',
+  '· *P.Sep:* 300 PSI',
+  '· *Bph:* *5.2 bls*',
+  '· *Bpd:* *124.8 bls*',
+  '· *T.Desp general:* *2,659.92 bls*',
   '',
-  'Caudal De Gas:',
-  '· Meter Run: 3.826"',
-  '· Placa Orificio: 3.250"',
-  '· P. Estática: 300 PSI',
-  '· Dif: 43.56 inH2O',
-  '· GE: 0.72',
-  '· QG: 9.80 MMSCFD',
-  '· API: 38.6°',
-  '· BSW: 22 %H2o',
+  '*Caudal De Gas:*',
+  '· *Meter Run:* 3.826"',
+  '· *Placa Orificio:* 3.250"',
+  '· *P. Estática:* 300 PSI',
+  '· *Dif:* 43.56 inH2O',
+  '· *GE:* 0.72',
+  '· *QG:* *9.80 MMSCFD*',
+  '· *API:* 38.6°',
+  '· *BSW:* 22 %H2o',
   '',
-  'Tanques:',
-  '· Tanque #1: 0 Bls',
-  '· Tanque #2: 117 Bls',
-  '· T.Existente: 117 Bls',
-  '· T.Trasegable: 117 Bls',
-  '· T/Trasegado: 2,542.92 Bls',
+  '*Tanques:*',
+  '· *Tanque #1:* *0 Bls*',
+  '· *Tanque #2:* *117 Bls*',
+  '· *T.Existente:* *117 Bls*',
+  '· *T.Trasegable:* *117 Bls*',
+  '· *T/Trasegado:* *2,542.92 Bls*',
   '',
-  '· Nivel de celler: 70%',
-  '· Total de Viajes Vacuum: 22',
-  '· Viaje de Vacuum en 24 horas: 01',
+  '· *Nivel de celler:* 70%',
+  '· *Total de Viajes Vacuum:* *22*',
+  '· *Viaje de Vacuum en 24 horas:* 01',
   '',
-  '1er. Viaje:',
-  '· Fecha: 03/11/2026',
-  '· Hora: 09:05 Hrs',
-  '· Empresa: Transporte Maturín',
-  '· Chófer: Rodolfo Rivas',
-  '· BLS: 120.9 bls',
-  '· Destino: E/F Santa Bárbara',
+  '*1er. Viaje:*',
+  '· *Fecha:* 03/11/2026',
+  '· *Hora:* 09:05 Hrs',
+  '· *Empresa:* Transporte Maturín',
+  '· *Chófer:* Rodolfo Rivas',
+  '· *BLS:* 120.9 bls',
+  '· *Destino:* E/F Santa Bárbara',
   '',
-  '2do. Viaje:',
-  '· Fecha:',
-  '· Hora:',
-  '· Empresa:',
-  '· Chófer:',
-  '· BLS:',
-  '· Destino:',
+  '*2do. Viaje:*',
+  '· *Fecha:*',
+  '· *Hora:*',
+  '· *Empresa:*',
+  '· *Chófer:*',
+  '· *BLS:*',
+  '· *Destino:*',
   '',
-  '3er. Viaje:',
-  '· Fecha:',
-  '· Hora:',
-  '· Empresa:',
-  '· Chófer:',
-  '· BLS:',
-  '· Destino:',
+  '*3er. Viaje:*',
+  '· *Fecha:*',
+  '· *Hora:*',
+  '· *Empresa:*',
+  '· *Chófer:*',
+  '· *BLS:*',
+  '· *Destino:*',
 ].join('\n')
 
 describe('texto de WhatsApp — plantilla exacta de PDVSA (ejemplo del Informe Técnico)', () => {
@@ -136,15 +136,47 @@ describe('texto de WhatsApp — plantilla exacta de PDVSA (ejemplo del Informe T
     expect(construirTextoWhatsApp(datosEjemplo())).toBe(ESPERADO_EJEMPLO)
   })
 
-  it('NO incluye las alertas operativas ni negritas de WhatsApp (*)', () => {
+  it('NO incluye las alertas operativas', () => {
+    expect(construirTextoWhatsApp(datosEjemplo())).not.toMatch(/alerta|excede el resorte/i)
+  })
+
+  it('negritas bien formadas: cada línea abre y cierra sus asteriscos, sin espacios pegados por dentro', () => {
+    for (const linea of construirTextoWhatsApp(datosEjemplo()).split('\n')) {
+      const marcas = linea.match(/\*/g)?.length ?? 0
+      expect(marcas % 2).toBe(0) // WhatsApp ignora una negrita sin cerrar
+      // cada tramo en negrita no puede quedar vacío ni empezar/terminar en espacio (WhatsApp no lo interpretaría como negrita)
+      for (const tramo of linea.matchAll(/\*([^*]*)\*/g)) {
+        expect(tramo[1].length).toBeGreaterThan(0)
+        expect(tramo[1]).toBe(tramo[1].trim())
+      }
+    }
+  })
+
+  it('títulos y etiquetas en negrita; lo que escribe el operador y los datos no clave, sin negrita', () => {
+    const lineas = construirTextoWhatsApp(datosEjemplo()).split('\n')
+    expect(lineas[0]).toBe('*GERENCIA DE PRODUCCIÓN DIV PDM*')
+    expect(lineas).toContain('*Diurno:* Nelson Fajardo') // nombre escrito por el operador: sin negrita
+    expect(lineas).toContain('· *P.Cab:* 540 PSI') // dato no clave: solo la etiqueta
+    expect(lineas).toContain('· *QG:* *9.80 MMSCFD*') // valor clave: etiqueta y valor
+  })
+
+  it('un asterisco escrito por el operador no rompe el formato (se elimina)', () => {
+    const d = datosEjemplo()
+    d.reporte = { ...d.reporte, asunto: 'Prueba *urgente* del pozo' }
+    expect(construirTextoWhatsApp(d)).toContain('*ASUNTO:* Prueba urgente del pozo')
+  })
+
+  it('los bloques siguen separados por una línea en blanco (espaciado entre secciones)', () => {
     const t = construirTextoWhatsApp(datosEjemplo())
-    expect(t).not.toMatch(/alerta|excede el resorte/i)
-    expect(t).not.toContain('*')
+    for (const titulo of ['*Supv.Produccion PDVSA*', '*Parametros:*', '*Caudal De Gas:*', '*Tanques:*', '*1er. Viaje:*']) {
+      expect(t).toContain('\n\n' + titulo + '\n')
+    }
+    expect(t).not.toMatch(/\n\n\n/) // nunca dos líneas en blanco seguidas
   })
 
   it('las etiquetas conservan la ortografía de la plantilla (espacios y mayúsculas incluidos)', () => {
     const lineas = construirTextoWhatsApp(datosEjemplo()).split('\n')
-    for (const l of ['Equipo : Well Testing 1440', 'Supv.Produccion PDVSA', 'Supv. Well Testing :', 'Parametros:', 'Caudal De Gas:', 'Tanques:']) {
+    for (const l of ['*Equipo :* Well Testing 1440', '*Supv.Produccion PDVSA*', '*Supv. Well Testing :*', '*Parametros:*', '*Caudal De Gas:*', '*Tanques:*']) {
       expect(lineas).toContain(l)
     }
   })
@@ -160,14 +192,14 @@ describe('texto de WhatsApp — si la información no existe, la etiqueta queda 
     return d
   }
 
-  it('sin datos: etiquetas sin valor, sin unidad, sin "—" y sin ceros inventados', () => {
+  it('*sin datos:* etiquetas sin valor, sin unidad, sin "—" y sin ceros inventados', () => {
     const t = construirTextoWhatsApp(vacio())
     const lineas = t.split('\n')
     for (const l of [
-      'EMPRESA:', 'Equipo :', 'Diurno:', 'Nocturno:', 'Fecha Inicio de Well de Testing:', 'Fecha de Culminación:', 'Actual:', 'ASUNTO:', 'Plan:',
-      '· P.Cab:', '· Red:', '· P.Sep:', '· Bph:', '· Bpd:', '· T.Desp general:', '· Meter Run:', '· Placa Orificio:', '· P. Estática:', '· Dif:',
-      '· GE:', '· QG:', '· API:', '· BSW:', '· Tanque #1:', '· Tanque #2:', '· T.Existente:', '· T.Trasegable:', '· T/Trasegado:',
-      '· Nivel de celler:', '· Total de Viajes Vacuum:', '· Viaje de Vacuum en 24 horas:',
+      '*EMPRESA:*', '*Equipo :*', '*Diurno:*', '*Nocturno:*', '*Fecha Inicio de Well de Testing:*', '*Fecha de Culminación:*', '*Actual:*', '*ASUNTO:*', '*Plan:*',
+      '· *P.Cab:*', '· *Red:*', '· *P.Sep:*', '· *Bph:*', '· *Bpd:*', '· *T.Desp general:*', '· *Meter Run:*', '· *Placa Orificio:*', '· *P. Estática:*', '· *Dif:*',
+      '· *GE:*', '· *QG:*', '· *API:*', '· *BSW:*', '· *Tanque #1:*', '· *Tanque #2:*', '· *T.Existente:*', '· *T.Trasegable:*', '· *T/Trasegado:*',
+      '· *Nivel de celler:*', '· *Total de Viajes Vacuum:*', '· *Viaje de Vacuum en 24 horas:*',
     ]) expect(lineas).toContain(l)
     expect(t).not.toContain('—')
     expect(t).not.toMatch(/PSI|bls|Bls|MMSCFD|inH2O|%H2o|°/) // ninguna unidad suelta
@@ -175,44 +207,44 @@ describe('texto de WhatsApp — si la información no existe, la etiqueta queda 
 
   it('siguen saliendo el pozo, la fecha y la hora del reporte', () => {
     const lineas = construirTextoWhatsApp(vacio()).split('\n')
-    expect(lineas).toContain('Pozo: SBC-61 L')
-    expect(lineas).toContain('Fecha: 04/11/2026')
-    expect(lineas).toContain('Hora: 08:00 Hrs')
+    expect(lineas).toContain('*Pozo:* SBC-61 L')
+    expect(lineas).toContain('*Fecha:* 04/11/2026')
+    expect(lineas).toContain('*Hora:* 08:00 Hrs')
   })
 
   it('sin Bpd no se inventa un BSW de 0', () => {
-    expect(construirTextoWhatsApp(vacio()).split('\n')).toContain('· BSW:')
+    expect(construirTextoWhatsApp(vacio()).split('\n')).toContain('· *BSW:*')
   })
 
   it('un viaje con datos parciales deja en blanco lo que falta', () => {
     const d = datosEjemplo()
     d.reporte = { ...d.reporte, viajesVacuum24h: [{ fechaHora: new Date(2026, 10, 3, 9, 5), chofer: 'Rodolfo Rivas', volumen: 0, destino: '' }] }
     const lineas = construirTextoWhatsApp(d).split('\n')
-    const i = lineas.indexOf('1er. Viaje:')
-    expect(lineas.slice(i + 1, i + 7)).toEqual(['· Fecha: 03/11/2026', '· Hora: 09:05 Hrs', '· Empresa:', '· Chófer: Rodolfo Rivas', '· BLS:', '· Destino:'])
+    const i = lineas.indexOf('*1er. Viaje:*')
+    expect(lineas.slice(i + 1, i + 7)).toEqual(['· *Fecha:* 03/11/2026', '· *Hora:* 09:05 Hrs', '· *Empresa:*', '· *Chófer:* Rodolfo Rivas', '· *BLS:*', '· *Destino:*'])
   })
 })
 
 describe('texto de WhatsApp — variantes', () => {
-  it('más de tres viajes: los bloques siguen (4to., 5to., ...)', () => {
+  it('*más de tres viajes:* los bloques siguen (4to., 5to., ...)', () => {
     const d = datosEjemplo()
     d.reporte = {
       ...d.reporte,
       viajesVacuum24h: [1, 2, 3, 4].map((n) => ({ fechaHora: new Date(2026, 10, 3, 8 + n, 0), empresa: `E${n}`, chofer: `C${n}`, volumen: 10 * n, destino: `D${n}` })),
     }
     const t = construirTextoWhatsApp(d)
-    expect(t).toContain('· Viaje de Vacuum en 24 horas: 04')
-    expect(t).toContain('4to. Viaje:')
-    expect(t).toContain('· Empresa: E4')
-    expect(t).toContain('· BLS: 40 bls')
-    expect(t).toContain('3er. Viaje:\n· Fecha: 03/11/2026\n· Hora: 11:00 Hrs\n· Empresa: E3')
+    expect(t).toContain('· *Viaje de Vacuum en 24 horas:* 04')
+    expect(t).toContain('*4to. Viaje:*')
+    expect(t).toContain('· *Empresa:* E4')
+    expect(t).toContain('· *BLS:* 40 bls')
+    expect(t).toContain('*3er. Viaje:*\n· *Fecha:* 03/11/2026\n· *Hora:* 11:00 Hrs\n· *Empresa:* E3')
   })
 
   it('fecha de culminación cargada sale en su línea (sin "En progreso")', () => {
     const d = datosEjemplo()
     d.reporte = { ...d.reporte, fechaCulminacion: new Date(2026, 10, 6) }
     const t = construirTextoWhatsApp(d)
-    expect(t).toContain('Fecha de Culminación: 06/11/2026')
+    expect(t).toContain('*Fecha de Culminación:* 06/11/2026')
     expect(t).not.toContain('En progreso')
   })
 
@@ -220,33 +252,33 @@ describe('texto de WhatsApp — variantes', () => {
     const d = datosEjemplo()
     d.reporte = { ...d.reporte, fechaAlineacion: undefined }
     d.fechaInicioFallback = new Date(2026, 10, 1)
-    expect(construirTextoWhatsApp(d)).toContain('Fecha Inicio de Well de Testing: 01/11/2026')
+    expect(construirTextoWhatsApp(d)).toContain('*Fecha Inicio de Well de Testing:* 01/11/2026')
   })
 
   it('existencia total = suma de tanques si no se digitó el resumen; trasegable y acumulado quedan en blanco', () => {
     const d = datosEjemplo()
     d.reporte = { ...d.reporte, resumenTanques: undefined }
     const lineas = construirTextoWhatsApp(d).split('\n')
-    expect(lineas).toContain('· T.Existente: 117 Bls')
-    expect(lineas).toContain('· T.Trasegable:')
-    expect(lineas).toContain('· T/Trasegado:')
-    expect(lineas).toContain('· T.Desp general:') // sin trasegado acumulado no se puede sumar
+    expect(lineas).toContain('· *T.Existente:* *117 Bls*')
+    expect(lineas).toContain('· *T.Trasegable:*')
+    expect(lineas).toContain('· *T/Trasegado:*')
+    expect(lineas).toContain('· *T.Desp general:*') // sin trasegado acumulado no se puede sumar
   })
 
   it('con solo el acumulado, la existencia sale de los tanques y el despachado se suma', () => {
     const d = datosEjemplo()
     d.reporte = { ...d.reporte, resumenTanques: { totalTrasegado: 2542.92 } }
     const lineas = construirTextoWhatsApp(d).split('\n')
-    expect(lineas).toContain('· T.Existente: 117 Bls')
-    expect(lineas).toContain('· T/Trasegado: 2,542.92 Bls')
-    expect(lineas).toContain('· T.Desp general: 2,659.92 bls')
+    expect(lineas).toContain('· *T.Existente:* *117 Bls*')
+    expect(lineas).toContain('· *T/Trasegado:* *2,542.92 Bls*')
+    expect(lineas).toContain('· *T.Desp general:* *2,659.92 bls*')
   })
 
-  it('pozo con tres tanques: salen los tres', () => {
+  it('*pozo con tres tanques:* salen los tres', () => {
     const d = datosEjemplo()
     d.pozo = { ...d.pozo, tanques: [...(d.pozo.tanques ?? []), { id: 't3', nombre: 'Tanque 3', mi: 0, ft: 2.4 }] }
     const lineas = construirTextoWhatsApp(d).split('\n')
-    expect(lineas).toContain('· Tanque #3:')
+    expect(lineas).toContain('· *Tanque #3:*')
   })
 
   it('un pozo sin lista de tanques NO rompe el texto (rompía el botón de Excel)', () => {

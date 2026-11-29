@@ -304,6 +304,65 @@ describe('/evaluaciones/{id}/lecturas — anulación por el Operador (control de
   })
 })
 
+describe('/evaluaciones/{id}/lecturas — supresión de una fila por el Supervisor', () => {
+  const ruta = 'evaluaciones/evPendiente/lecturas/l1'
+  const supresion = (over: Record<string, unknown> = {}) => ({
+    anulada: true, anuladaEn: new Date(), anuladaPor: 'sup', anuladaMotivo: 'Lectura duplicada de las 09:00', ...over,
+  })
+
+  it('permite al Supervisor de la zona anular una fila de una evaluación PENDIENTE_SUPERVISOR, con motivo; la lectura no se borra ni pierde sus valores', async () => {
+    await assertSucceeds(updateDoc(doc(as('sup', SUP_MONAGAS), ruta), supresion()))
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = (await getDoc(doc(ctx.firestore(), ruta))).data() as any
+      expect(d.anulada).toBe(true)
+      expect(d.anuladaPor).toBe('sup')
+      expect(d.operativos.pCab).toBe(540) // intacta: queda como constancia
+      expect(d.tanques).toHaveLength(1)
+    })
+  })
+
+  it('permite también al Gerente', async () => {
+    await assertSucceeds(updateDoc(doc(as('ger', GERENTE), ruta), supresion({ anuladaPor: 'ger' })))
+  })
+
+  it('DENIEGA sin motivo, con motivo corto o largo, o firmando con el uid de otra persona', async () => {
+    const { anuladaMotivo: _m, ...sinMotivo } = supresion()
+    await assertFails(updateDoc(doc(as('sup', SUP_MONAGAS), ruta), sinMotivo))
+    await assertFails(updateDoc(doc(as('sup', SUP_MONAGAS), ruta), supresion({ anuladaMotivo: 'ok' })))
+    await assertFails(updateDoc(doc(as('sup', SUP_MONAGAS), ruta), supresion({ anuladaMotivo: 'x'.repeat(201) })))
+    await assertFails(updateDoc(doc(as('sup', SUP_MONAGAS), ruta), supresion({ anuladaPor: 'otro' })))
+  })
+
+  it('DENIEGA al Supervisor de OTRA zona', async () => {
+    await assertFails(updateDoc(doc(as('supF', SUP_FAJA), ruta), supresion({ anuladaPor: 'supF' })))
+  })
+
+  it('DENIEGA suprimir en una evaluación EN_CURSO (la del Operador) o ya aprobada (congelada)', async () => {
+    await assertFails(updateDoc(doc(as('sup', SUP_MONAGAS), 'evaluaciones/evEnCurso/lecturas/l1'), supresion()))
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'evaluaciones/evPendiente'), evalNueva({ estado: 'APROBADA_SUPERVISOR' }))
+    })
+    await assertFails(updateDoc(doc(as('sup', SUP_MONAGAS), ruta), supresion()))
+  })
+
+  it('DENIEGA mezclar la supresión con cambios de valores medidos u otros campos', async () => {
+    await assertFails(updateDoc(doc(as('sup', SUP_MONAGAS), ruta), supresion({ 'operativos.pCab': 1 })))
+    await assertFails(updateDoc(doc(as('sup', SUP_MONAGAS), ruta), supresion({ hora: 99 })))
+    await assertFails(updateDoc(doc(as('sup', SUP_MONAGAS), ruta), supresion({ alertas: ['alerta falsa'] })))
+  })
+
+  it('DENIEGA volver a suprimir una ya anulada, "desanular" y borrar', async () => {
+    await assertSucceeds(updateDoc(doc(as('sup', SUP_MONAGAS), ruta), supresion()))
+    await assertFails(updateDoc(doc(as('sup', SUP_MONAGAS), ruta), supresion({ anuladaMotivo: 'otro motivo distinto' })))
+    await assertFails(updateDoc(doc(as('sup', SUP_MONAGAS), ruta), { anulada: false }))
+    await assertFails(deleteDoc(doc(as('sup', SUP_MONAGAS), ruta)))
+  })
+
+  it('el Operador sigue sin poder tocar una evaluación ya enviada a supervisión', async () => {
+    await assertFails(updateDoc(doc(as('op1', OPERADOR), ruta), supresion({ anuladaPor: 'op1' })))
+  })
+})
+
 describe('/evaluaciones — recalcular promedios tras corregir (supervisor)', () => {
   const ruta = 'evaluaciones/evPendiente'
   const promedios = (uid: string, over: Record<string, unknown> = {}) => ({

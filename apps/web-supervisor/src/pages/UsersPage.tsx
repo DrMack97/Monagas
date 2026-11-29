@@ -4,12 +4,17 @@
 // bloquea esta ruta para SUP_CAMPO vía RutaProtegida soloGestion).
 // Ambas acciones (crear, reasignar) pasan por Cloud Functions — este
 // componente nunca escribe directo a /usuarios ni a /pozos.
+//
+// Acceso de la cuadrilla (requisito 4 del informe 1.0.10): el Supervisor YA NO define ni comunica contraseñas. Al crear a alguien
+// se le envía un correo para que defina la suya (y así verifica que controla ese correo); hasta entonces no puede iniciar sesión.
+// El mismo correo se puede reenviar desde la lista de personal.
 
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FiArrowLeft } from 'react-icons/fi'
+import { FiArrowLeft, FiMail } from 'react-icons/fi'
 import { httpsCallable } from 'firebase/functions'
 import { functions } from '../services/firebase'
+import { enviarCorreoDeAcceso, errorDeCorreo } from '../utils/correoDeAcceso'
 import { useAuth } from '../hooks/useAuth'
 import { usePersonal } from '../hooks/usePersonal'
 import { usePozosVisibles } from '../hooks/usePozosVisibles'
@@ -60,6 +65,40 @@ function BotonActivo({ usuario, onCambiado }: { usuario: IUsuario; onCambiado: (
   )
 }
 
+/** Reenvía el correo de acceso (definir contraseña) a una persona ya creada: por si no le llegó o caducó. */
+function BotonCorreoAcceso({ usuario }: { usuario: IUsuario }) {
+  const [enviando, setEnviando] = useState(false)
+  const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
+
+  async function reenviar() {
+    setEnviando(true)
+    setMensaje(null)
+    try {
+      await enviarCorreoDeAcceso(usuario.email)
+      setMensaje({ tipo: 'ok', texto: `Correo enviado a ${usuario.email}.` })
+    } catch (err: any) {
+      setMensaje({ tipo: 'error', texto: errorDeCorreo(err) })
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <button
+        onClick={reenviar}
+        disabled={enviando}
+        aria-label={`Enviar correo de acceso a ${usuario.nombre}`}
+        title="Envía un correo para que defina su contraseña"
+        className="text-xs text-sky-400 border border-sky-900 rounded-lg px-3 py-1.5 flex items-center gap-1 disabled:opacity-50"
+      >
+        <FiMail aria-hidden="true" /> {enviando ? 'Enviando...' : 'Correo de acceso'}
+      </button>
+      {mensaje && <p role="status" className={`text-xs ${mensaje.tipo === 'ok' ? 'text-emerald-400' : 'text-red-400'}`}>{mensaje.texto}</p>}
+    </div>
+  )
+}
+
 const ROL_LABEL: Record<string, string> = {
   OPERADOR: 'Operador',
   SUP_CAMPO: 'Supervisor de Campo',
@@ -72,25 +111,56 @@ function ModalCrearPersonal({
 
   const [nombre, setNombre] = useState('')
   const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [rol, setRol] = useState<'OPERADOR' | 'SUP_CAMPO'>('OPERADOR')
   const [pozoId, setPozoId] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Resultado de la creación: la cuenta ya existe; el correo de acceso puede haber salido o no.
+  const [creada, setCreada] = useState<{ email: string; correoEnviado: boolean; errorCorreo?: string } | null>(null)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setGuardando(true)
     setError(null)
     try {
+      // Sin contraseña: la Function crea la cuenta con una clave aleatoria que nadie ve (ver crearPersonal).
       const crearPersonal = httpsCallable(functions, 'crearPersonal')
-      await crearPersonal({ nombre, email, password, rol, pozoId })
+      await crearPersonal({ nombre, email, rol, pozoId })
       onCreado()
-      onClose()
     } catch (err: any) {
       setError(err.message ?? 'No se pudo crear el usuario.')
       setGuardando(false)
+      return
     }
+    // La cuenta YA se creó: si el correo falla no se vuelve a crear; se avisa y se puede reenviar desde la lista.
+    try {
+      await enviarCorreoDeAcceso(email)
+      setCreada({ email, correoEnviado: true })
+    } catch (err: any) {
+      setCreada({ email, correoEnviado: false, errorCorreo: errorDeCorreo(err) })
+    }
+    setGuardando(false)
+  }
+
+  if (creada) {
+    return (
+      <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-20">
+        <div role="dialog" aria-label="Personal creado" className="bg-slate-900 border border-slate-800 rounded-xl p-5 w-full max-w-sm space-y-4">
+          <h2 className="text-lg font-bold text-white">Personal creado</h2>
+          {creada.correoEnviado ? (
+            <p className="text-sm text-emerald-400">
+              Se envió un correo a <strong>{creada.email}</strong> para que defina su contraseña. Hasta que lo haga no podrá iniciar sesión.
+            </p>
+          ) : (
+            <p className="text-sm text-amber-400">
+              La cuenta se creó, pero no se pudo enviar el correo a {creada.email}. {creada.errorCorreo} Puedes reenviarlo con el botón
+              «Correo de acceso» de la lista.
+            </p>
+          )}
+          <Button fullWidth onClick={onClose}>Cerrar</Button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -100,19 +170,21 @@ function ModalCrearPersonal({
         <form onSubmit={handleSubmit} className="space-y-3">
           <Input label="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} required />
           <Input label="Correo" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <Input label="Contraseña temporal" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
+          <p className="text-xs text-slate-400">
+            No hace falta definir una contraseña: se enviará un correo a esta dirección para que la persona defina la suya. Hasta entonces no podrá entrar.
+          </p>
 
           <div>
-            <label className="block text-sm text-slate-300 mb-1.5">Rol</label>
-            <select value={rol} onChange={(e) => setRol(e.target.value as any)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-white">
+            <label htmlFor="rol-personal" className="block text-sm text-slate-300 mb-1.5">Rol</label>
+            <select id="rol-personal" value={rol} onChange={(e) => setRol(e.target.value as any)} className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-white">
               <option value="OPERADOR">Operador</option>
               <option value="SUP_CAMPO">Supervisor de Campo</option>
             </select>
           </div>
 
           <div>
-            <label className="block text-sm text-slate-300 mb-1.5">Pozo destino</label>
-            <select value={pozoId} onChange={(e) => setPozoId(e.target.value)} required className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-white">
+            <label htmlFor="pozo-personal" className="block text-sm text-slate-300 mb-1.5">Pozo destino</label>
+            <select id="pozo-personal" value={pozoId} onChange={(e) => setPozoId(e.target.value)} required className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-white">
               <option value="">Selecciona un pozo</option>
               {pozos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </select>
@@ -122,7 +194,7 @@ function ModalCrearPersonal({
 
           <div className="flex gap-2 pt-2">
             <Button type="button" variant="secondary" fullWidth onClick={onClose}>Cancelar</Button>
-            <Button type="submit" fullWidth loading={guardando}>Crear</Button>
+            <Button type="submit" fullWidth loading={guardando}>Crear y enviar correo</Button>
           </div>
         </form>
       </div>
@@ -226,6 +298,7 @@ export default function UsersPage() {
                 >
                   Reasignar
                 </button>
+                <BotonCorreoAcceso usuario={u} />
                 <BotonActivo usuario={u} onCambiado={() => setRefreshKey((k) => k + 1)} />
               </div>
             </div>

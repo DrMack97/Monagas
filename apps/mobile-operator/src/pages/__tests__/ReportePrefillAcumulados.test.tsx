@@ -104,9 +104,9 @@ describe('Reporte — prefill de Acumulados', () => {
     const f = await abrir({ previo: { resumenTanques: { totalTrasegado: 2542.92 }, viajesVacuum: 20 } })
     await f.user.click(screen.getByRole('button', { name: /^calcular promedio$/i }))
     const t = textoWhatsApp()
-    expect(t).toContain('· T/Trasegado: 2,663.42 Bls')
-    expect(t).toContain('· Total de Viajes Vacuum: 22')
-    expect(t).toContain('· T.Desp general: 2,780.42 bls') // 2,663.42 + existencia 117
+    expect(t).toContain('· *T/Trasegado:* *2,663.42 Bls*')
+    expect(t).toContain('· *Total de Viajes Vacuum:* *22*')
+    expect(t).toContain('· *T.Desp general:* *2,780.42 bls*') // 2,663.42 + existencia 117
   })
 
   it('al guardar el avance se guarda el acumulado y la BASE de la que parte (acumulado − lo de este ciclo)', async () => {
