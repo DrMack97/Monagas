@@ -75,8 +75,11 @@ se desbloquean desde el candado de la barra de direcciones.
 Supervisor de Campo no tiene esta pantalla; no elige con quién trabaja.
 
 - **+ Nuevo Personal** — crea un Operador o un Supervisor de Campo
-  (nombre, correo, contraseña temporal, y el pozo al que queda asignado).
-  Área solo puede crear dentro de su propia zona.
+  (nombre, correo y el pozo al que queda asignado). **No defines contraseña:**
+  la persona recibe un correo para definir la suya y, hasta que lo haga, no
+  puede iniciar sesión. Área solo puede crear dentro de su propia zona.
+- **Correo de acceso** — reenvía ese correo a una persona ya creada (si no le
+  llegó o caducó). Detalle del flujo: `docs/technical/verificacion-usuarios-correo-sms.md`.
 - **Reasignar** — mueve a alguien de un pozo a otro, o lo libera sin
   asignarle uno nuevo todavía.
 - **Desactivar / Reactivar** — le quita (o devuelve) el acceso a la
