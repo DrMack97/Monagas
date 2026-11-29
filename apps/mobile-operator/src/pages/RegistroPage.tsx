@@ -30,6 +30,7 @@ import { balanceMasas, detectarSalto, peorNivel, type NivelAlerta } from '@core/
 import { datosCriticosEnCero, esConstanciaLecturaVacia, textoConstanciaLecturaVacia } from '@core/utils/lecturaVacia'
 import { evaluarRangos } from '@core/utils/rangos'
 import { motivosDeConfirmacion } from '@core/utils/confirmacionGuardado'
+import { lecturaDeLaMismaHora, textoHoraRepetida } from '@core/utils/horasDuplicadas'
 import BalanceMasasPanel, { ETIQUETA_NIVEL } from '../components/BalanceMasasPanel'
 import LoadingSpinner from '../components/LoadingSpinner'
 import type { ILecturaTanque, ILecturaGas, ILectura } from '@core/types'
@@ -141,6 +142,8 @@ export default function RegistroPage() {
   const guardadaConCeros = ultimasAlertas.some(esConstanciaLecturaVacia)
   // Confirmación antes de guardar (cuando hay algo que parece un error de captura) y anulación/corrección de la última lectura.
   const [confirmando, setConfirmando] = useState(false)
+  // Aviso de hora repetida: se calcula al pulsar Guardar (con la hora de ese momento), no al dibujar la pantalla.
+  const [avisoHora, setAvisoHora] = useState<string | undefined>(undefined)
   const [avisoAnulacion, setAvisoAnulacion] = useState<string | null>(null)
   /** Si la lectura que se está capturando CORRIGE a otra ya anulada: su id y número. */
   const [corrigeA, setCorrigeA] = useState<{ id: string; hora: number } | null>(null)
@@ -340,9 +343,14 @@ export default function RegistroPage() {
   })
   const claveMotivos = motivos.join('|')
   // Si el operador cambia algo y los motivos cambian, la confirmación pendiente ya no corresponde: se vuelve a pedir.
-  useEffect(() => { setConfirmando(false) }, [claveMotivos])
+  useEffect(() => { setConfirmando(false); setAvisoHora(undefined) }, [claveMotivos])
+  // Marca horaria repetida: si ya hay una lectura (que cuente) de la misma hora entera, esta podría ser un duplicado → se pide
+  // confirmar. Así un toque doble o un "guardar otra vez" no mete la lectura 25 en un ciclo de 24 H sin que el operador lo note.
   function pedirGuardar() {
-    if (motivos.length > 0 && !confirmando) { setConfirmando(true); return }
+    const repetida = lecturaDeLaMismaHora(lecturas, new Date())
+    const aviso = repetida ? textoHoraRepetida(repetida) : undefined
+    setAvisoHora(aviso)
+    if ((motivos.length > 0 || aviso) && !confirmando) { setConfirmando(true); return }
     void handleGuardar()
   }
 
@@ -814,7 +822,7 @@ export default function RegistroPage() {
           <div role="alertdialog" aria-label="Confirmar guardado" className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-lg px-3 py-3 space-y-2">
             <p className="font-medium flex items-center gap-1"><FiAlertTriangle aria-hidden="true" /> ¿Guardar de todos modos?</p>
             <ul className="list-disc pl-5 space-y-1">
-              {motivos.map((m) => <li key={m}>{m}</li>)}
+              {[...motivos, ...(avisoHora ? [avisoHora] : [])].map((m) => <li key={m}>{m}</li>)}
             </ul>
             <p className="text-xs text-red-300/80">Si guardas, esta lectura entra a la base de datos tal cual. Si te equivocas, puedes anularla o corregirla con "Última lectura".</p>
             <div className="grid grid-cols-2 gap-3 pt-1">

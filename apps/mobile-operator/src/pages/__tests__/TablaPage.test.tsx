@@ -6,7 +6,8 @@
 //  - la columna Netos (Bls) solo existe en la Faja, no en Norte de Monagas.
 // Las alertas SIGUEN en esta pantalla (es control operativo interno); solo se sacan de los exportables.
 
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import TablaPage from '../TablaPage'
 
@@ -23,6 +24,12 @@ const usePozoInfoMock = jest.fn()
 jest.mock('../../hooks/usePozoInfo', () => ({ usePozoInfo: () => usePozoInfoMock() }))
 const useLecturasMock = jest.fn()
 jest.mock('../../hooks/useLecturasEvaluacion', () => ({ useLecturasEvaluacion: () => useLecturasMock() }))
+const anularMock = jest.fn()
+jest.mock('../../utils/anularLectura', () => ({
+  ...jest.requireActual('../../utils/anularLectura'),
+  anularLectura: (...a: unknown[]) => anularMock(...a),
+}))
+jest.mock('../../hooks/useConnectivity', () => ({ useConnectivity: () => ({ isOnline: true }) }))
 
 function lectura(id: string, fecha: Date, extra: Record<string, unknown> = {}) {
   return {
@@ -113,7 +120,7 @@ describe('TablaPage — columnas BPH, BPD, QG y A&S, y resumen del ciclo', () =>
     renderPage('MONAGAS', [lectura('a', new Date(2026, 10, 4, 9, 0), { tanques: dosTanques([5.2, 2.1], [124.8, 50.4], [12.48, 5.04]), gas })])
     const fila = screen.getByText('09:00').closest('tr') as HTMLElement
     const celdas = within(fila).getAllByRole('cell').map((c) => c.textContent)
-    expect(celdas).toEqual(['09:00', '7.30', '175.20', '17.52', '9.65'])
+    expect(celdas).toEqual(['09:00', '7.30', '175.20', '17.52', '9.65', '']) // la última celda es el botón de anular
   })
 
   it('sin gas el QG queda en "—"', () => {
@@ -125,7 +132,7 @@ describe('TablaPage — columnas BPH, BPD, QG y A&S, y resumen del ciclo', () =>
   it('Faja: Netos va como última columna, después de QG', () => {
     renderPage('FAJA', [lectura('a', new Date(2026, 10, 4, 9, 0), { gas })])
     const cabecera = screen.getAllByRole('columnheader').map((c) => c.textContent)
-    expect(cabecera).toEqual(['Hora', 'BPH (Bls)', 'BPD (Bls)', 'A&S (Bls)', 'QG (MMSCFD)', 'Netos (Bls)'])
+    expect(cabecera).toEqual(['Hora', 'BPH (Bls)', 'BPD (Bls)', 'A&S (Bls)', 'QG (MMSCFD)', 'Netos (Bls)', 'Acciones'])
   })
 
   it('el encabezado resume el ciclo: Total acarreado (Bls) y Número de viajes', () => {
@@ -142,5 +149,93 @@ describe('TablaPage — columnas BPH, BPD, QG y A&S, y resumen del ciclo', () =>
     renderPage('MONAGAS', [lectura('a', new Date(2026, 10, 4, 9, 0))])
     expect(within(screen.getByRole('region', { name: 'Total acarreado' })).getByText('0.00')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Número de viajes' })).getByText('0')).toBeInTheDocument()
+  })
+})
+
+describe('TablaPage — eliminar filas erróneas o duplicadas (requisito 1)', () => {
+  beforeEach(() => { anularMock.mockReset().mockResolvedValue(undefined) })
+  const tres = () => [
+    lectura('a', new Date(2026, 10, 4, 9, 0), { hora: 1 }),
+    lectura('b', new Date(2026, 10, 4, 10, 0), { hora: 2 }),
+    lectura('c', new Date(2026, 10, 4, 11, 0), { hora: 3 }),
+  ]
+
+  it('cada fila tiene su botón para anularla (no solo la última)', () => {
+    renderPage('MONAGAS', tres())
+    for (const n of [1, 2, 3]) expect(screen.getByRole('button', { name: `Anular lectura #${n}` })).toBeInTheDocument()
+  })
+
+  it('anular una fila intermedia: exige motivo, avisa que las siguientes NO se recalculan y llama a la anulación con el motivo', async () => {
+    renderPage('MONAGAS', tres())
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Anular lectura #2' }))
+    expect(screen.getByText(/Las lecturas siguientes NO se recalculan/)).toBeInTheDocument()
+    const confirmar = screen.getByRole('button', { name: 'Anular lectura' })
+    expect(confirmar).toBeDisabled() // sin motivo
+    await user.type(screen.getByLabelText(/qué estaba mal/i), 'Lectura duplicada')
+    await user.click(confirmar)
+
+    await waitFor(() => expect(anularMock).toHaveBeenCalledTimes(1))
+    const params = anularMock.mock.calls[0][0]
+    expect(params).toMatchObject({ evalId: 'ev1', uid: 'op1', motivo: 'Lectura duplicada', enLinea: true })
+    expect(params.lectura.id).toBe('b')
+    expect(await screen.findByText(/Lectura #2 anulada\. Ya no cuenta en el promedio/)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/qué estaba mal/i)).toBeNull() // el formulario se cierra
+  })
+
+  it('anular la ÚLTIMA fila no muestra la advertencia de las siguientes (no hay siguientes)', async () => {
+    renderPage('MONAGAS', tres())
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Anular lectura #3' }))
+    expect(screen.queryByText(/Las lecturas siguientes NO se recalculan/)).toBeNull()
+  })
+
+  it('"Cancelar" cierra el formulario sin anular nada', async () => {
+    renderPage('MONAGAS', tres())
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Anular lectura #1' }))
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByLabelText(/qué estaba mal/i)).toBeNull()
+    expect(anularMock).not.toHaveBeenCalled()
+  })
+
+  it('si la anulación falla por permisos se avisa y el formulario sigue abierto', async () => {
+    anularMock.mockRejectedValueOnce({ code: 'permission-denied' })
+    renderPage('MONAGAS', tres())
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Anular lectura #1' }))
+    await user.type(screen.getByLabelText(/qué estaba mal/i), 'prueba')
+    await user.click(screen.getByRole('button', { name: 'Anular lectura' }))
+    expect(await screen.findByText('No tienes permiso para anular esta lectura.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/qué estaba mal/i)).toBeInTheDocument()
+  })
+
+  it('las filas con la misma hora entera que otra salen marcadas "repetida" y hay un aviso general', () => {
+    renderPage('MONAGAS', [
+      lectura('a', new Date(2026, 10, 4, 8, 52), { hora: 1 }), // 09:00
+      lectura('b', new Date(2026, 10, 4, 9, 7), { hora: 2 }), //  09:00 otra vez
+      lectura('c', new Date(2026, 10, 4, 10, 0), { hora: 3 }),
+    ])
+    expect(screen.getAllByText('repetida')).toHaveLength(2)
+    expect(screen.getByText(/Hay 2 lecturas con la misma hora que otra/)).toBeInTheDocument()
+    const filaC = screen.getByText('10:00').closest('tr') as HTMLElement
+    expect(within(filaC).queryByText('repetida')).toBeNull()
+  })
+
+  it('sin horas repetidas no hay marcas ni aviso', () => {
+    renderPage('MONAGAS', tres())
+    expect(screen.queryByText('repetida')).toBeNull()
+    expect(screen.queryByText(/con la misma hora que otra/)).toBeNull()
+  })
+
+  it('se puede anular una de las filas repetidas (la que sobra, sea cual sea)', async () => {
+    renderPage('MONAGAS', [
+      lectura('a', new Date(2026, 10, 4, 8, 52), { hora: 1 }),
+      lectura('b', new Date(2026, 10, 4, 9, 7), { hora: 2 }),
+    ])
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Anular lectura #1' }))
+    await user.type(screen.getByLabelText(/qué estaba mal/i), 'duplicada')
+    await user.click(screen.getByRole('button', { name: 'Anular lectura' }))
+    await waitFor(() => expect(anularMock.mock.calls[0][0].lectura.id).toBe('a'))
   })
 })

@@ -205,3 +205,33 @@ describe('Corregir una lectura: llega desde el Home con sus datos (el panel Corr
     expect(addDocMock.mock.calls[0][1]).not.toHaveProperty('corrigeA')
   })
 })
+
+describe('Confirmación — marca horaria repetida (requisito 1)', () => {
+  /** Lecturas del ciclo con la última tomada AHORA (misma hora entera que la que se va a guardar). */
+  const conUltimaAhora = () => [lectura(1), lectura(2), lectura(3, { timestamp: new Date() })]
+
+  it('si ya hay una lectura de la misma hora, pide confirmar y dice cuál es (aunque todo lo demás esté bien)', async () => {
+    renderPage(conUltimaAhora())
+    await capturaCorrecta()
+    await userEvent.setup().click(screen.getByRole('button', { name: /^guardar lectura$/i }))
+    expect(addDocMock).not.toHaveBeenCalled()
+    expect(dialogo()).toHaveTextContent(/Ya existe la lectura #3 de las \d{2}:00: esta tendría la misma hora y podría ser un duplicado\./)
+  })
+
+  it('el operador puede guardar igual ("Guardar de todos modos")', async () => {
+    renderPage(conUltimaAhora())
+    await capturaCorrecta()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /^guardar lectura$/i }))
+    await user.click(within(dialogo()!).getByRole('button', { name: 'Guardar de todos modos' }))
+    await waitFor(() => expect(addDocMock).toHaveBeenCalledTimes(1))
+  })
+
+  it('con la última lectura de una hora anterior no hay aviso y se guarda directo', async () => {
+    renderPage(CON_HISTORIA) // sus lecturas son de noviembre de 2026, no de la hora actual
+    await capturaCorrecta()
+    await userEvent.setup().click(screen.getByRole('button', { name: /^guardar lectura$/i }))
+    expect(dialogo()).toBeNull()
+    await waitFor(() => expect(addDocMock).toHaveBeenCalledTimes(1))
+  })
+})
