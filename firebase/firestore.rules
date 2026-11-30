@@ -99,7 +99,12 @@ service cloud.firestore {
         request.resource.data.resultados.recalculadoPor == request.auth.uid;
     }
 
-    // El Operador solo puede tocar estos campos de SU PROPIA evaluación
+    // El ciclo EN_CURSO es del POZO, no de un operador: cualquier Operador asignado a ese pozo puede seguir registrando horas
+    // en él (cambio de turno diurno/nocturno, o un operador nuevo asignado con el ciclo ya abierto). Antes solo podía quien lo
+    // abrió (operadorId == uid) y el resto recibía "permission-denied" al guardar. `operadorId` sigue siendo quien ABRIÓ el ciclo;
+    // cada lectura guarda además quién la tomó.
+    //
+    // El Operador solo puede tocar estos campos de una evaluación del pozo
     // EN_CURSO — registrar horas (RegistroPage.tsx) o cerrar el ciclo
     // hacia PENDIENTE_SUPERVISOR con sus resultados (ReportePage.tsx).
     //
@@ -109,7 +114,7 @@ service cloud.firestore {
     // APROBADA_SUPERVISOR, saltándose al supervisor (checklist Fase 6, #51b).
     function canUpdateOwnEvaluacion() {
       return isOperador() &&
-        resource.data.operadorId == request.auth.uid &&
+        isAssignedToPozo(resource.data.pozoId) &&
         resource.data.estado == 'EN_CURSO' &&
         request.resource.data.estado in ['EN_CURSO', 'PENDIENTE_SUPERVISOR'] &&
         request.resource.data.diff(resource.data).affectedKeys()
@@ -145,7 +150,7 @@ service cloud.firestore {
         nuevo.correcciones[previas.size()].antes.pSep == resource.data.operativos.pSep;
     }
 
-    // Anulación de una lectura por el Operador dueño mientras su evaluación sigue EN_CURSO (RegistroPage.tsx). La lectura
+    // Anulación de una lectura por un Operador asignado al pozo mientras el ciclo sigue EN_CURSO (RegistroPage.tsx). La lectura
     // NO se borra (delete sigue siendo solo de ROOT): se marca como anulada, con quién, cuándo y por qué, y deja de contar
     // en todos los cálculos. Solo se pueden escribir esos cuatro campos y una lectura ya anulada no se vuelve a tocar.
     // Los valores medidos (tanques, gas, operativos) quedan intactos como constancia.
@@ -153,7 +158,7 @@ service cloud.firestore {
       let evaluacion = get(/databases/$(database)/documents/evaluaciones/$(evalId)).data;
       let nuevo = request.resource.data;
       return isOperador() &&
-        evaluacion.operadorId == request.auth.uid &&
+        isAssignedToPozo(evaluacion.pozoId) &&
         evaluacion.estado == 'EN_CURSO' &&
         resource.data.get('anulada', false) == false &&
         nuevo.diff(resource.data).affectedKeys().hasOnly(['anulada', 'anuladaEn', 'anuladaPor', 'anuladaMotivo']) &&
@@ -261,10 +266,13 @@ service cloud.firestore {
         allow read: if isRoot() || puedeLeerEvaluacion(evalId);
         // Solo mientras el ciclo esté EN_CURSO: una vez cerrado/aprobado no
         // se agregan lecturas (onLecturaEdit solo recalcula en update).
+        // Cualquier Operador asignado al pozo del ciclo (no solo quien lo abrió); si la lectura declara quién la tomó
+        // (`operadorId`), debe ser quien la escribe.
         allow create: if isRoot() ||
           (isOperador() &&
-           get(/databases/$(database)/documents/evaluaciones/$(evalId)).data.operadorId == request.auth.uid &&
-           get(/databases/$(database)/documents/evaluaciones/$(evalId)).data.estado == 'EN_CURSO');
+           isAssignedToPozo(get(/databases/$(database)/documents/evaluaciones/$(evalId)).data.pozoId) &&
+           get(/databases/$(database)/documents/evaluaciones/$(evalId)).data.estado == 'EN_CURSO' &&
+           request.resource.data.get('operadorId', request.auth.uid) == request.auth.uid);
         allow update: if isRoot() || canEditLectura(evalId) || canAnularLecturaPropia(evalId) || canSuprimirLectura(evalId);
         allow delete: if isRoot();
       }
