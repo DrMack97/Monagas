@@ -21,6 +21,7 @@ import { useAuth } from '../hooks/useAuth'
 import { usePozoInfo } from '../hooks/usePozoInfo'
 import { useEvaluacionActual } from '../hooks/useEvaluacionActual'
 import { useLecturasEvaluacion } from '../hooks/useLecturasEvaluacion'
+import { siguienteHora } from '@core/utils/siguienteHora'
 import { useLecturaPrevia } from '../hooks/useLecturaPrevia'
 import { useConnectivity } from '../hooks/useConnectivity'
 import { calcTanque, calcAGA3 } from '@monagas/core/calculos'
@@ -86,7 +87,7 @@ export default function RegistroPage() {
     user?.uid,
     pozo?.zona
   )
-  const { lecturas, loading: cargandoLecturas } = useLecturasEvaluacion(evalId ?? undefined)
+  const { lecturas, anuladas = [], loading: cargandoLecturas } = useLecturasEvaluacion(evalId ?? undefined)
   // Prefill: "carga anterior" = la última lectura de ESTE ciclo; si el ciclo aún no tiene ninguna (primera lectura de un
   // ciclo nuevo), la última del ciclo anterior del pozo.
   const { previas } = useLecturaPrevia(pozoId, evalId, !cargandoLecturas && lecturas.length === 0)
@@ -137,6 +138,7 @@ export default function RegistroPage() {
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [guardadoOk, setGuardadoOk] = useState(false)
+  const [horaGuardada, setHoraGuardada] = useState(0)
   const [guardadoOffline, setGuardadoOffline] = useState(false)
   const [ultimasAlertas, setUltimasAlertas] = useState<string[]>([])
   const guardadaConCeros = ultimasAlertas.some(esConstanciaLecturaVacia)
@@ -474,9 +476,11 @@ export default function RegistroPage() {
         for (const m of av.mensajes) alertas.push(`${ETIQUETA_NIVEL[m.nivel]} (${t.nombre}): ${m.texto}`)
       }
 
+      // Número de la lectura: el mayor del ciclo + 1 (contando las anuladas), así nunca se repite (ver siguienteHora).
+      const nuevaHora = siguienteHora([...lecturas, ...anuladas])
       const escrituras = Promise.all([
         addDoc(collection(db, 'evaluaciones', evalId, 'lecturas'), {
-          hora: lecturas.length + 1,
+          hora: nuevaHora,
           // Quién tomó la lectura: el ciclo es del pozo y puede haber más de un operador (relevo de turno).
           ...(user?.uid && { operadorId: user.uid }),
           timestamp: new Date(),
@@ -518,6 +522,7 @@ export default function RegistroPage() {
       setCorrigeA(null)
       setAvisoAnulacion(null)
       setUltimasAlertas(alertas)
+      setHoraGuardada(nuevaHora)
       setGuardadoOk(true)
       setGuardadoOffline(!isOnline)
     } catch (err: any) {
@@ -577,7 +582,7 @@ export default function RegistroPage() {
         )}
         {corrigeA && (
           <div role="status" className="text-xs text-slate-400">
-            Estás corrigiendo la lectura anulada #{corrigeA.hora}: al guardar se registra como lectura #{lecturas.length + 1} y queda enlazada a la anulada.
+            Estás corrigiendo la lectura anulada #{corrigeA.hora}: al guardar se registra como lectura #{siguienteHora([...lecturas, ...anuladas])} y queda enlazada a la anulada.
           </div>
         )}
 
@@ -770,18 +775,18 @@ export default function RegistroPage() {
         )}
         {guardadoOk && guardadoOffline && (
           <div className="text-sm text-amber-400 bg-amber-950/40 border border-amber-900 rounded-lg px-3 py-2">
-            Lectura #{lecturas.length} guardada localmente — se enviará cuando vuelva la conexión.
+            Lectura #{horaGuardada} guardada localmente — se enviará cuando vuelva la conexión.
           </div>
         )}
         {guardadoOk && !guardadoOffline && !guardadaConCeros && (
           <div className="text-sm text-emerald-400 bg-emerald-950/40 border border-emerald-900 rounded-lg px-3 py-2">
-            Lectura #{lecturas.length} guardada.
+            Lectura #{horaGuardada} guardada.
           </div>
         )}
         {/* Guardada con datos críticos en 0: aviso en ROJO al guardar (no bloquea, pero no se confunde con un guardado normal) */}
         {guardadoOk && guardadaConCeros && (
           <div role="alert" data-nivel="ROJA" className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-lg px-3 py-2 space-y-1">
-            <p className="font-medium">Lectura #{lecturas.length} guardada, pero con datos críticos en 0.</p>
+            <p className="font-medium">Lectura #{horaGuardada} guardada, pero con datos críticos en 0.</p>
             {ultimasAlertas.filter(esConstanciaLecturaVacia).map((a) => (
               <p key={a} className="flex items-center gap-1"><FiAlertTriangle aria-hidden="true" /> {a}</p>
             ))}
