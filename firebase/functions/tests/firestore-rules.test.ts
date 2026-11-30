@@ -29,6 +29,8 @@ let env: RulesTestEnvironment
 // asignan assignRole.ts / reassignPozo.ts.
 const OPERADOR = { rol: 'OPERADOR', pozoAsignado: 'pozo1', zona: 'MONAGAS' }
 const OPERADOR_OTRO_POZO = { rol: 'OPERADOR', pozoAsignado: 'pozo2', zona: 'MONAGAS' }
+// Segundo operador asignado al MISMO pozo (turno de relevo, o asignado con el ciclo ya abierto por otro).
+const OPERADOR_RELEVO = { rol: 'OPERADOR', pozoAsignado: 'pozo1', zona: 'MONAGAS' }
 const SUP_MONAGAS = { rol: 'SUP_AREA', pozoAsignado: null, zona: 'MONAGAS' }
 const SUP_FAJA = { rol: 'SUP_AREA', pozoAsignado: null, zona: 'FAJA' }
 const GERENTE = { rol: 'GERENTE', pozoAsignado: null, zona: null }
@@ -130,6 +132,17 @@ describe('/evaluaciones — update por el Operador', () => {
     )
   })
 
+  it('permite al operador de relevo (asignado al mismo pozo) registrar horas y cerrar el ciclo que abrió su compañero', async () => {
+    await assertSucceeds(updateDoc(doc(as('op3', OPERADOR_RELEVO), 'evaluaciones/evEnCurso'), { horasEvaluadas: 4 }))
+    await assertSucceeds(
+      updateDoc(doc(as('op3', OPERADOR_RELEVO), 'evaluaciones/evEnCurso'), { estado: 'PENDIENTE_SUPERVISOR', resultados: { netosPromedio: 10 }, fechaCierre: new Date() })
+    )
+  })
+
+  it('DENIEGA a un operador de OTRO pozo tocar el ciclo', async () => {
+    await assertFails(updateDoc(doc(as('op2', OPERADOR_OTRO_POZO), 'evaluaciones/evEnCurso'), { horasEvaluadas: 9 }))
+  })
+
   it('DENIEGA auto-aprobarse: pasar estado directo a OFICIAL', async () => {
     await assertFails(updateDoc(doc(as('op1', OPERADOR), 'evaluaciones/evEnCurso'), { estado: 'OFICIAL' }))
   })
@@ -176,9 +189,24 @@ describe('/evaluaciones/{id}/lecturas — create', () => {
       addDoc(collection(as('op1', OPERADOR), 'evaluaciones/evPendiente/lecturas'), { hora: 2, tanques: [], operativos: {} })
     )
   })
-  it('DENIEGA a otro operador agregar lecturas a un ciclo ajeno', async () => {
+  it('DENIEGA a un operador de OTRO pozo agregar lecturas a este ciclo', async () => {
     await assertFails(
       addDoc(collection(as('op2', OPERADOR_OTRO_POZO), 'evaluaciones/evEnCurso/lecturas'), { hora: 2, tanques: [], operativos: {} })
+    )
+  })
+  it('permite a OTRO operador asignado al mismo pozo seguir el ciclo que abrió su compañero (relevo de turno); la lectura queda a su nombre', async () => {
+    await assertSucceeds(
+      addDoc(collection(as('op3', OPERADOR_RELEVO), 'evaluaciones/evEnCurso/lecturas'), { hora: 2, operadorId: 'op3', tanques: [], operativos: {} })
+    )
+  })
+  it('DENIEGA declarar en la lectura que la tomó otra persona', async () => {
+    await assertFails(
+      addDoc(collection(as('op3', OPERADOR_RELEVO), 'evaluaciones/evEnCurso/lecturas'), { hora: 2, operadorId: 'op1', tanques: [], operativos: {} })
+    )
+  })
+  it('DENIEGA al relevo agregar lecturas cuando el ciclo ya se envió a supervisión', async () => {
+    await assertFails(
+      addDoc(collection(as('op3', OPERADOR_RELEVO), 'evaluaciones/evPendiente/lecturas'), { hora: 2, tanques: [], operativos: {} })
     )
   })
 })
@@ -270,8 +298,12 @@ describe('/evaluaciones/{id}/lecturas — anulación por el Operador (control de
     await assertFails(updateDoc(doc(as('op1', OPERADOR), ruta), anulacion({ anuladaPor: 'otro' })))
   })
 
-  it('DENIEGA a otro Operador anular una lectura ajena', async () => {
+  it('DENIEGA a un Operador de OTRO pozo anular una lectura de este ciclo', async () => {
     await assertFails(updateDoc(doc(as('op2', OPERADOR_OTRO_POZO), ruta), anulacion({ anuladaPor: 'op2' })))
+  })
+
+  it('permite al operador de relevo (mismo pozo) anular una lectura del ciclo, firmándola él', async () => {
+    await assertSucceeds(updateDoc(doc(as('op3', OPERADOR_RELEVO), ruta), anulacion({ anuladaPor: 'op3' })))
   })
 
   it('DENIEGA anular lecturas de una evaluación ya enviada a supervisión', async () => {

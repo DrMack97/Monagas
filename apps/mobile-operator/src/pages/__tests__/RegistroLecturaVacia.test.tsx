@@ -98,7 +98,7 @@ describe('Registro — aviso rojo de lectura vacía', () => {
     await guardarLectura()
     const rojo = await screen.findByRole('alert')
     expect(rojo).toHaveAttribute('data-nivel', 'ROJA')
-    expect(rojo).toHaveTextContent(/Lectura #0 guardada, pero con datos críticos en 0/)
+    expect(rojo).toHaveTextContent(/Lectura #1 guardada, pero con datos críticos en 0/)
     expect(rojo).toHaveTextContent(/Lectura guardada VACÍA/)
     expect(rojo.className).toMatch(/text-red-400.*bg-red-950\/40.*border-red-900/)
     expect(screen.queryByText(/^Lectura #\d+ guardada\.$/)).not.toBeInTheDocument()

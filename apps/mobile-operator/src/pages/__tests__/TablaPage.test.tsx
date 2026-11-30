@@ -104,14 +104,14 @@ describe('TablaPage', () => {
 
 describe('TablaPage — columnas BPH, BPD, QG y A&S, y resumen del ciclo', () => {
   const dosTanques = (bph: [number, number], bpd: [number, number], ays: [number, number], trasegado: [number?, number?] = []) => [
-    { tanqueId: 't1', mi: 0, mf: 1, dif: 1, th: 1, reductor: 0, bph: bph[0], bpd: bpd[0], aysBls: ays[0], netos: 1, ...(trasegado[0] ? { trasegado: trasegado[0] } : {}) },
-    { tanqueId: 't2', mi: 0, mf: 1, dif: 1, th: 1, reductor: 0, bph: bph[1], bpd: bpd[1], aysBls: ays[1], netos: 1, ...(trasegado[1] ? { trasegado: trasegado[1] } : {}) },
+    { tanqueId: 't1', mi: 0, mf: 1, dif: 1, th: 1, reductor: 0, bph: bph[0], bpd: bpd[0], aysBls: ays[0], netos: bpd[0] - ays[0], ...(trasegado[0] ? { trasegado: trasegado[0] } : {}) },
+    { tanqueId: 't2', mi: 0, mf: 1, dif: 1, th: 1, reductor: 0, bph: bph[1], bpd: bpd[1], aysBls: ays[1], netos: bpd[1] - ays[1], ...(trasegado[1] ? { trasegado: trasegado[1] } : {}) },
   ]
   const gas = { pf: 300, hw: 43.5, tGas: 90, gg: 0.65, diam: 3.25, meterRun: 3.826, beta: 0.85, Fc: 1, Fb: 1, Fg: 1, Ftf: 1, qg: 9.65 }
 
   it('muestra las columnas BPH, BPD, A&S y QG', () => {
     renderPage('MONAGAS', [lectura('a', new Date(2026, 10, 4, 9, 0))])
-    for (const nombre of [/^hora$/i, /^bph \(bls\)$/i, /^bpd \(bls\)$/i, /^a&s \(bls\)$/i, /^qg \(mmscfd\)$/i]) {
+    for (const nombre of [/^hora$/i, /^bph \(bls\)$/i, /^bpd \(bls\)$/i, /^a&s \(%\)$/i, /^qg \(mmscfd\)$/i]) {
       expect(screen.getByRole('columnheader', { name: nombre })).toBeInTheDocument()
     }
   })
@@ -120,7 +120,7 @@ describe('TablaPage — columnas BPH, BPD, QG y A&S, y resumen del ciclo', () =>
     renderPage('MONAGAS', [lectura('a', new Date(2026, 10, 4, 9, 0), { tanques: dosTanques([5.2, 2.1], [124.8, 50.4], [12.48, 5.04]), gas })])
     const fila = screen.getByText('09:00').closest('tr') as HTMLElement
     const celdas = within(fila).getAllByRole('cell').map((c) => c.textContent)
-    expect(celdas).toEqual(['09:00', '7.30', '175.20', '17.52', '9.65', '']) // la última celda es el botón de anular
+    expect(celdas).toEqual(['09:00', '7.30', '175.20', '10.0', '9.65', '']) // A&S en % (17.52 ÷ 175.2); la última celda es el botón de anular
   })
 
   it('sin gas el QG queda en "—"', () => {
@@ -132,7 +132,7 @@ describe('TablaPage — columnas BPH, BPD, QG y A&S, y resumen del ciclo', () =>
   it('Faja: Netos va como última columna, después de QG', () => {
     renderPage('FAJA', [lectura('a', new Date(2026, 10, 4, 9, 0), { gas })])
     const cabecera = screen.getAllByRole('columnheader').map((c) => c.textContent)
-    expect(cabecera).toEqual(['Hora', 'BPH (Bls)', 'BPD (Bls)', 'A&S (Bls)', 'QG (MMSCFD)', 'Netos (Bls)', 'Acciones'])
+    expect(cabecera).toEqual(['Hora', 'BPH (Bls)', 'BPD (Bls)', 'A&S (%)', 'QG (MMSCFD)', 'Netos (Bls)', 'Acciones'])
   })
 
   it('el encabezado resume el ciclo: Total acarreado (Bls) y Número de viajes', () => {

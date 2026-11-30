@@ -9,6 +9,7 @@ import { collection, query, orderBy, onSnapshot } from 'firebase/firestore'
 import { db } from '../services/firebase'
 import type { ILectura } from '@core/types'
 import { lecturasActivas, lecturasAnuladas } from '@core/utils/lecturasActivas'
+import { ordenarLecturas } from '@core/utils/siguienteHora'
 
 export function useLecturasEvaluacion(evalId: string | undefined) {
   // Todas las lecturas del documento, incluidas las anuladas por el Operador; se separan al devolverlas.
@@ -31,7 +32,7 @@ export function useLecturasEvaluacion(evalId: string | undefined) {
       q,
       (snap) => {
         setTodas(
-          snap.docs.map((d) => {
+          ordenarLecturas(snap.docs.map((d) => {
             const data = d.data()
             // Firestore devuelve Timestamp, no Date — convertir en el
             // borde de lectura para que el resto de la app (fmt,
@@ -41,7 +42,7 @@ export function useLecturasEvaluacion(evalId: string | undefined) {
                 ? data.timestamp.toDate()
                 : data.timestamp
             return { id: d.id, ...data, timestamp } as ILectura
-          })
+          }))
         )
         setLoading(false)
         setError(null)

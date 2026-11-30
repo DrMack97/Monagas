@@ -21,13 +21,17 @@ tu Supervisor de Área.
 En la tarjeta del pozo ves su nombre, estado actual, campo, zona, y cada
 cuántas horas se cierra un ciclo de evaluación (por ejemplo, 24H).
 
+**Relevo de turno:** el ciclo abierto es del **pozo**, no de quien lo empezó. Si hay más de un operador asignado al pozo
+(turno diurno y nocturno), cualquiera de ellos puede registrar lecturas, anular filas y cerrar el ciclo; cada lectura queda a nombre
+de quien la tomó. Un operador asignado a OTRO pozo no puede tocarlo.
+
 Dos botones:
 - **Registrar Lectura** — para cargar una medición nueva.
 - **Ver Tabla de Lecturas** — el historial de lo que llevas cargado en el
   ciclo actual.
 
 Entre la tarjeta del pozo y los botones hay un **resumen del ciclo** con los valores de tu última lectura (N° de lecturas, BPH,
-BPD, A&S, QG), el **Desplazado total** y lo **Trasegable**. Debajo está el panel **«Última lectura»** con **Corregir** y **Anular**.
+BPD, A&S en %, QG), el **Desplazado total** y lo **Trasegable**. Debajo está el panel **«Última lectura»** con **Corregir** y **Anular**.
 
 **Si te equivocas en una lectura (antes de enviar el ciclo a supervisión):**
 - **Última lectura → Corregir**: la anula (queda como constancia) y te abre Registro con sus datos para capturarla bien.
@@ -44,9 +48,10 @@ Desde "Registrar Lectura" cargas los valores medidos en ese momento:
 presión de cabezal, separador, los datos de tanques, y los parámetros de gas (presión estática en psig, diferencial,
 temperatura y gravedad específica). La presión de casing solo se pide en zonas que la usan (no en Norte de Monagas).
 Cada tanque tiene su **Medida Final** y, debajo, **Trasegado (Bls)**: úsalo solo cuando un viaje de vacuum retiró fluido
-de ese tanque desde la lectura anterior (el volumen está en el ticket del viaje). Si el tanque se vació y la medida bajó, sin
-trasegado el BPD de ese tanque sale 0 y la pantalla te avisa; con el trasegado el cálculo es: cambio de nivel × factor del
-tanque + barriles trasegados.
+de ese tanque desde la lectura anterior (el volumen está en el ticket del viaje). **El trasegado NO cambia el BPH/BPD de esa
+hora:** estos se calculan solo por el cambio de nivel × factor del tanque (si el tanque bajó por el vacuum, esa hora sale 0).
+El trasegado cuenta aparte, en el **Desplazado** y en el balance de masas (la tarjeta del tanque muestra «Desplazado de la hora
+(nivel + trasegado)»). El **A&S** se muestra como porcentaje, igual que lo escribes.
 **Alerta de balance de masas (no bloquea):** mientras escribes, la app comprueba que Desplazamiento − Trasegado − Existente = 0
 en cada tanque. Si no cuadra, resalta en **amarillo** (desviación menor) o **rojo** (discrepancia crítica) la Medida Final y el
 Trasegado del tanque y te dice qué revisar (la alerta no bloquea el guardado, pero hay que revisarla). Un decimal omitido suele caer en rojo. Detalle
@@ -103,7 +108,7 @@ Ninguno exporta las alertas operativas. Columnas en el orden de la planilla de c
 existencia neta, trasegado, viajes, BSW).
 
 Desde la misma pantalla puedes generar el texto para compartir el reporte
-por WhatsApp, con el mismo formato que se usa en el reporte impreso.
+por WhatsApp, con el mismo formato que se usa en el reporte impreso. Bph, Bpd y BSW del texto son los de tu **última lectura** (la hora más reciente), no el promedio del ciclo.
 
 ## 6. Modo sin conexión
 

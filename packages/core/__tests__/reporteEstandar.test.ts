@@ -74,7 +74,9 @@ const ESPERADO_EJEMPLO = [
   '*Fecha de Culminación:*',
   '',
   '*Actual:* Pozo fluyendo a través del SWT en superficie y quema de gas en sitio.',
+  '',
   '*ASUNTO:* Inicia prueba de producción a las 09:00 am por orden del representante del cliente.',
+  '',
   '*Plan:* Evaluar comportamiento operacional de pozo con unidad WT.',
   '',
   '*Parametros:*',
@@ -179,6 +181,62 @@ describe('texto de WhatsApp — plantilla exacta de PDVSA (ejemplo del Informe T
     for (const l of ['*Equipo :* Well Testing 1440', '*Supv.Produccion PDVSA*', '*Supv. Well Testing :*', '*Parametros:*', '*Caudal De Gas:*', '*Tanques:*']) {
       expect(lineas).toContain(l)
     }
+  })
+})
+
+describe('texto de WhatsApp — Bph, Bpd y BSW son los de la ÚLTIMA lectura (no el promedio)', () => {
+  /** Dos lecturas con caudales distintos; el promedio de la evaluación no coincide con ninguna. */
+  function conDosLecturas() {
+    const d = datosEjemplo()
+    const l1 = d.lecturas[0]
+    const t2 = (bph: number, ays: number, netos: number) => [
+      { tanqueId: 't1', mi: 0, mf: 0, dif: 0, th: 1, reductor: 0, bph: 0, bpd: 0, aysBls: 0, netos: 0 },
+      { tanqueId: 't2', mi: 0, mf: 10, dif: 10, th: 1, reductor: 0, bph, bpd: bph * 24, aysBls: ays, netos },
+    ]
+    d.lecturas = [
+      { ...l1, id: 'a', hora: 1, tanques: t2(10, 24, 216) },
+      { ...l1, id: 'b', hora: 2, tanques: t2(5, 12, 108) },
+    ]
+    // promedio de la evaluación (lo que antes salía en el WhatsApp)
+    d.resultados = { proyeccion24H: 180, bpdPromedio: 180, aysBls: 36, qgPromedio: 9.7 }
+    return d
+  }
+
+  it('Bph y Bpd salen de la última lectura (la de la hora más reciente), no del promedio', () => {
+    const lineas = construirTextoWhatsApp(conDosLecturas()).split('\n')
+    expect(lineas).toContain('· *Bph:* *5 bls*')
+    expect(lineas).toContain('· *Bpd:* *120 bls*')
+    expect(construirTextoWhatsApp(conDosLecturas())).not.toContain('7.5 bls') // 180/24 = el promedio de antes
+  })
+
+  it('BSW sale como el porcentaje de A&S de la última lectura', () => {
+    // 12 ÷ (12 + 108) = 10 %
+    expect(construirTextoWhatsApp(conDosLecturas()).split('\n')).toContain('· *BSW:* 10 %H2o')
+  })
+
+  it('una última lectura sin producción sale como 0 (hay dato), no en blanco', () => {
+    const d = conDosLecturas()
+    d.lecturas[1] = { ...d.lecturas[1], tanques: d.lecturas[1].tanques.map((t) => ({ ...t, bph: 0, bpd: 0, aysBls: 0, netos: 0, aysPct: 12 })) }
+    const lineas = construirTextoWhatsApp(d).split('\n')
+    expect(lineas).toContain('· *Bph:* *0 bls*')
+    expect(lineas).toContain('· *Bpd:* *0 bls*')
+    expect(lineas).toContain('· *BSW:* 12 %H2o') // sin bruto no se pondera: el % que digitó el Operador
+  })
+
+  it('el Excel del reporte estándar sigue con los promedios de la evaluación', () => {
+    const filas = JSON.stringify(construirReporteEstandar(conDosLecturas()))
+    expect(filas).toContain('180')
+  })
+})
+
+describe('texto de WhatsApp — el espaciado entre Actual / ASUNTO / Plan', () => {
+  it('lleva una línea en blanco entre las tres', () => {
+    const lineas = construirTextoWhatsApp(datosEjemplo()).split('\n')
+    const i = lineas.findIndex((l) => l.startsWith('*Actual:*'))
+    expect(lineas[i + 1]).toBe('')
+    expect(lineas[i + 2].startsWith('*ASUNTO:*')).toBe(true)
+    expect(lineas[i + 3]).toBe('')
+    expect(lineas[i + 4].startsWith('*Plan:*')).toBe(true)
   })
 })
 

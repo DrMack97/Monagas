@@ -13,6 +13,7 @@
 //        del informe: 2,542.92 + 117 = 2,659.92);
 //      · Total Trasegado (24 Hrs) = suma de los volúmenes de los viajes de vacuum de las últimas 24 h.
 
+import { aysPorcentaje } from './aysPorcentaje.js'
 import type { IPozo, ILectura, IResultadosEval, IReporteOperativo } from '../types/database.js'
 import { redondearAHoraEntera } from './hora.js'
 
@@ -260,7 +261,13 @@ export function construirTextoWhatsApp(datos: DatosReporteEstandar): string {
   const vi = (etiqueta: string, valor: string, unidad = '', clave = false): string => '· ' + l(etiqueta, valor, unidad, ': ', clave)
   const num = (n: number | undefined, f: (x: number) => string): string => (n === undefined || !Number.isFinite(n) ? '' : f(n))
   const gas = ultima?.gas
-  const hayCaudal = d.bpd > 0
+  // BPH, BPD y BSW del texto de WhatsApp son los de la ÚLTIMA lectura (la hora más reciente), no el promedio de la evaluación
+  // (corrección del 2026-11-30). Sin lecturas quedan en blanco. El Excel del reporte estándar sigue usando los promedios.
+  const sumaUltima = (campo: 'bph' | 'bpd'): number | undefined =>
+    ultima ? ultima.tanques.reduce((a, t) => a + (Number.isFinite(t[campo]) ? t[campo] : 0), 0) : undefined
+  const bphUltima = sumaUltima('bph')
+  const bpdUltima = sumaUltima('bpd')
+  const bswUltima = ultima ? aysPorcentaje(ultima.tanques) : undefined
 
   const lineas: string[] = [
     b('GERENCIA DE PRODUCCIÓN DIV PDM'),
@@ -283,15 +290,17 @@ export function construirTextoWhatsApp(datos: DatosReporteEstandar): string {
     l('Fecha de Culminación', d.culminacion ? fecha(d.culminacion) : ''),
     '',
     l('Actual', blanco(reporte.estadoActual)),
+    '',
     l('ASUNTO', blanco(reporte.asunto)),
+    '',
     l('Plan', blanco(reporte.plan)),
     '',
     b('Parametros:'),
     vi('P.Cab', num(ultima?.operativos.pCab, (n) => trim(n, 1)), ' PSI'),
     vi('Red', blanco(pozo.reductorPulgadas)),
     vi('P.Sep', num(ultima?.operativos.pSep, (n) => trim(n, 1)), ' PSI'),
-    vi('Bph', hayCaudal ? trim(d.bph) : '', ' bls', true),
-    vi('Bpd', hayCaudal ? trim(d.bpd) : '', ' bls', true),
+    vi('Bph', num(bphUltima, (n) => trim(n)), ' bls', true),
+    vi('Bpd', num(bpdUltima, (n) => trim(n)), ' bls', true),
     vi('T.Desp general', num(d.despachado, (n) => fijo(n, 2)), ' bls', true),
     '',
     b('Caudal De Gas:'),
@@ -302,7 +311,7 @@ export function construirTextoWhatsApp(datos: DatosReporteEstandar): string {
     vi('GE', num(gas?.gg, (n) => fijo(n, 2))),
     vi('QG', num(d.qg, (n) => fijo(n, 2)), ' MMSCFD', true),
     vi('API', reporte.tipoFluido ? trim(reporte.tipoFluido.api, 1) : '', '°'),
-    vi('BSW', hayCaudal ? trim(d.bsw, 1) : '', ' %H2o'),
+    vi('BSW', num(bswUltima, (n) => trim(n, 1)), ' %H2o'),
     '',
     b('Tanques:'),
     ...d.tanquesPozo.map((_, i) => vi(`Tanque #${i + 1}`, num(d.volumenTanques[i], (n) => trim(n)), ' Bls', true)),

@@ -21,6 +21,7 @@ import { useAuth } from '../hooks/useAuth'
 import { usePozoInfo } from '../hooks/usePozoInfo'
 import { useEvaluacionActual } from '../hooks/useEvaluacionActual'
 import { useLecturasEvaluacion } from '../hooks/useLecturasEvaluacion'
+import { siguienteHora } from '@core/utils/siguienteHora'
 import { useLecturaPrevia } from '../hooks/useLecturaPrevia'
 import { useConnectivity } from '../hooks/useConnectivity'
 import { calcTanque, calcAGA3 } from '@monagas/core/calculos'
@@ -86,7 +87,7 @@ export default function RegistroPage() {
     user?.uid,
     pozo?.zona
   )
-  const { lecturas, loading: cargandoLecturas } = useLecturasEvaluacion(evalId ?? undefined)
+  const { lecturas, anuladas = [], loading: cargandoLecturas } = useLecturasEvaluacion(evalId ?? undefined)
   // Prefill: "carga anterior" = la última lectura de ESTE ciclo; si el ciclo aún no tiene ninguna (primera lectura de un
   // ciclo nuevo), la última del ciclo anterior del pozo.
   const { previas } = useLecturaPrevia(pozoId, evalId, !cargandoLecturas && lecturas.length === 0)
@@ -137,6 +138,7 @@ export default function RegistroPage() {
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [guardadoOk, setGuardadoOk] = useState(false)
+  const [horaGuardada, setHoraGuardada] = useState(0)
   const [guardadoOffline, setGuardadoOffline] = useState(false)
   const [ultimasAlertas, setUltimasAlertas] = useState<string[]>([])
   const guardadaConCeros = ultimasAlertas.some(esConstanciaLecturaVacia)
@@ -231,9 +233,9 @@ export default function RegistroPage() {
         trasegado: parseFloat(form.trasegado) || 0,
       }
       try {
-        // `resultado` (con trasegado) es lo que se GUARDA y se promedia: la producción real del intervalo incluye lo que se
-        // llevó el vacuum. `resultadoNivel` (sin trasegado) es lo que se MUESTRA en la tarjeta: el campo Trasegado no debe
-        // mover el BPD que se ve (requisito del cliente); su efecto se ve aparte, en "BPD con trasegado".
+        // `resultadoNivel` (sin trasegado) es lo que se MUESTRA y lo que se GUARDA como BPH/BPD/A&S/Netos y se promedia: el
+        // trasegado no debe alterar el BPD de la hora en que ocurre (corrección del cliente, 2026-11-30). `resultado` (con
+        // trasegado) es lo DESPLAZADO en el intervalo: se guarda aparte (`desplazado`) y alimenta el Desplazado y el balance de masas.
         return { tank, resultado: calcTanque(input), resultadoNivel: calcTanque({ ...input, trasegado: 0 }) }
       } catch {
         return { tank, resultado: null, resultadoNivel: null }
@@ -252,11 +254,12 @@ export default function RegistroPage() {
     const pendiente = {
       tanques: resultadosPorTank
         .filter(({ tank, resultado }) => resultado && tocado(tank.id))
-        .map(({ tank, resultado }) => ({
+        .map(({ tank, resultado, resultadoNivel }) => ({
           tanqueId: tank.id,
           mi: miPorTanque[tank.id] ?? tank.mi,
           mf: parseFloat(formDeTank(tank.id).mf) || 0,
-          bph: resultado!.bph,
+          bph: resultadoNivel!.bph,
+          desplazado: resultado!.bph * (parseFloat(th) || 1),
           th: parseFloat(th) || 1,
           trasegado: parseFloat(formDeTank(tank.id).trasegado) || 0,
         })),
@@ -279,7 +282,7 @@ export default function RegistroPage() {
             : `Desviación menor en el balance de masas: no cuadran ${Math.abs(b.residuo).toFixed(2)} Bls (menos de una pulgada).`,
       })
     }
-    const resultado = resultadosPorTank.find((r) => r.tank.id === tankId)?.resultado
+    const resultado = resultadosPorTank.find((r) => r.tank.id === tankId)?.resultadoNivel
     if (resultado) {
       const previas = lecturas.map((l) => l.tanques.find((t) => t.tanqueId === tankId)?.bph ?? 0)
       const salto = detectarSalto(previas, resultado.bph)
@@ -409,7 +412,7 @@ export default function RegistroPage() {
     try {
       const tanques: ILecturaTanque[] = resultadosPorTank
         .filter((r) => r.resultado)
-        .map(({ tank, resultado }) => ({
+        .map(({ tank, resultado, resultadoNivel }) => ({
           tanqueId: tank.id,
           mi: miPorTanque[tank.id] ?? tank.mi,
           mf: parseFloat(formDeTank(tank.id).mf) || 0,
@@ -417,10 +420,12 @@ export default function RegistroPage() {
           th: parseFloat(th) || 1,
           reductor: parseFloat(formDeTank(tank.id).reductor) || 0,
           aysPct: parseFloat(formDeTank(tank.id).aysPct) || 0,
-          bph: resultado!.bph,
-          bpd: resultado!.bpd,
-          aysBls: resultado!.aysBls,
-          netos: resultado!.netos,
+          // BPH/BPD/A&S/Netos por NIVEL (sin trasegado); el desplazado (con trasegado) va aparte.
+          bph: resultadoNivel!.bph,
+          bpd: resultadoNivel!.bpd,
+          aysBls: resultadoNivel!.aysBls,
+          netos: resultadoNivel!.netos,
+          desplazado: resultado!.bph * (parseFloat(th) || 1),
           ...((parseFloat(formDeTank(tank.id).trasegado) || 0) > 0 && { trasegado: parseFloat(formDeTank(tank.id).trasegado) }),
         }))
 
@@ -471,9 +476,13 @@ export default function RegistroPage() {
         for (const m of av.mensajes) alertas.push(`${ETIQUETA_NIVEL[m.nivel]} (${t.nombre}): ${m.texto}`)
       }
 
+      // Número de la lectura: el mayor del ciclo + 1 (contando las anuladas), así nunca se repite (ver siguienteHora).
+      const nuevaHora = siguienteHora([...lecturas, ...anuladas])
       const escrituras = Promise.all([
         addDoc(collection(db, 'evaluaciones', evalId, 'lecturas'), {
-          hora: lecturas.length + 1,
+          hora: nuevaHora,
+          // Quién tomó la lectura: el ciclo es del pozo y puede haber más de un operador (relevo de turno).
+          ...(user?.uid && { operadorId: user.uid }),
           timestamp: new Date(),
           tanques,
           ...(gas && { gas }),
@@ -513,6 +522,7 @@ export default function RegistroPage() {
       setCorrigeA(null)
       setAvisoAnulacion(null)
       setUltimasAlertas(alertas)
+      setHoraGuardada(nuevaHora)
       setGuardadoOk(true)
       setGuardadoOffline(!isOnline)
     } catch (err: any) {
@@ -572,7 +582,7 @@ export default function RegistroPage() {
         )}
         {corrigeA && (
           <div role="status" className="text-xs text-slate-400">
-            Estás corrigiendo la lectura anulada #{corrigeA.hora}: al guardar se registra como lectura #{lecturas.length + 1} y queda enlazada a la anulada.
+            Estás corrigiendo la lectura anulada #{corrigeA.hora}: al guardar se registra como lectura #{siguienteHora([...lecturas, ...anuladas])} y queda enlazada a la anulada.
           </div>
         )}
 
@@ -675,7 +685,7 @@ export default function RegistroPage() {
                   </div>
                   {(parseFloat(form.trasegado) || 0) > 0 && (
                     <p data-testid={`bpd-trasegado-${tank.id}`}>
-                      BPD con trasegado (el que se guarda): <span className="text-slate-300 font-mono">{resultado.bpd.toFixed(2)}</span>
+                      Desplazado de la hora (nivel + trasegado): <span className="text-slate-300 font-mono">{(resultado.bph * (parseFloat(th) || 1)).toFixed(2)} Bls</span>
                     </p>
                   )}
                 </div>
@@ -765,18 +775,18 @@ export default function RegistroPage() {
         )}
         {guardadoOk && guardadoOffline && (
           <div className="text-sm text-amber-400 bg-amber-950/40 border border-amber-900 rounded-lg px-3 py-2">
-            Lectura #{lecturas.length} guardada localmente — se enviará cuando vuelva la conexión.
+            Lectura #{horaGuardada} guardada localmente — se enviará cuando vuelva la conexión.
           </div>
         )}
         {guardadoOk && !guardadoOffline && !guardadaConCeros && (
           <div className="text-sm text-emerald-400 bg-emerald-950/40 border border-emerald-900 rounded-lg px-3 py-2">
-            Lectura #{lecturas.length} guardada.
+            Lectura #{horaGuardada} guardada.
           </div>
         )}
         {/* Guardada con datos críticos en 0: aviso en ROJO al guardar (no bloquea, pero no se confunde con un guardado normal) */}
         {guardadoOk && guardadaConCeros && (
           <div role="alert" data-nivel="ROJA" className="text-sm text-red-400 bg-red-950/40 border border-red-900 rounded-lg px-3 py-2 space-y-1">
-            <p className="font-medium">Lectura #{lecturas.length} guardada, pero con datos críticos en 0.</p>
+            <p className="font-medium">Lectura #{horaGuardada} guardada, pero con datos críticos en 0.</p>
             {ultimasAlertas.filter(esConstanciaLecturaVacia).map((a) => (
               <p key={a} className="flex items-center gap-1"><FiAlertTriangle aria-hidden="true" /> {a}</p>
             ))}
