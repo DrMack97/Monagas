@@ -35,7 +35,7 @@ export default function MiniDashboard({ resumen }: { resumen: ResumenCiclo }) {
         <Tarjeta etiqueta="QG" valor={num(u?.qg)} unidad="MMSCFD" />
         <Tarjeta etiqueta="BPH" valor={num(u?.bph)} unidad="Bls" />
         <Tarjeta etiqueta="BPD" valor={num(u?.bpd)} unidad="Bls" />
-        <Tarjeta etiqueta="A&S" valor={num(u?.aysBls)} unidad="Bls" />
+        <Tarjeta etiqueta="A&S" valor={num(u?.aysPct, 1)} unidad="%" />
         <Tarjeta etiqueta="Trasegable" valor={num(resumen.trasegable)} unidad="Bls" />
         <Tarjeta etiqueta="Desplazado total" valor={num(resumen.desplazadoTotal)} unidad="Bls" ancha />
       </div>

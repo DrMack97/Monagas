@@ -231,9 +231,9 @@ export default function RegistroPage() {
         trasegado: parseFloat(form.trasegado) || 0,
       }
       try {
-        // `resultado` (con trasegado) es lo que se GUARDA y se promedia: la producción real del intervalo incluye lo que se
-        // llevó el vacuum. `resultadoNivel` (sin trasegado) es lo que se MUESTRA en la tarjeta: el campo Trasegado no debe
-        // mover el BPD que se ve (requisito del cliente); su efecto se ve aparte, en "BPD con trasegado".
+        // `resultadoNivel` (sin trasegado) es lo que se MUESTRA y lo que se GUARDA como BPH/BPD/A&S/Netos y se promedia: el
+        // trasegado no debe alterar el BPD de la hora en que ocurre (corrección del cliente, 2026-11-30). `resultado` (con
+        // trasegado) es lo DESPLAZADO en el intervalo: se guarda aparte (`desplazado`) y alimenta el Desplazado y el balance de masas.
         return { tank, resultado: calcTanque(input), resultadoNivel: calcTanque({ ...input, trasegado: 0 }) }
       } catch {
         return { tank, resultado: null, resultadoNivel: null }
@@ -252,11 +252,12 @@ export default function RegistroPage() {
     const pendiente = {
       tanques: resultadosPorTank
         .filter(({ tank, resultado }) => resultado && tocado(tank.id))
-        .map(({ tank, resultado }) => ({
+        .map(({ tank, resultado, resultadoNivel }) => ({
           tanqueId: tank.id,
           mi: miPorTanque[tank.id] ?? tank.mi,
           mf: parseFloat(formDeTank(tank.id).mf) || 0,
-          bph: resultado!.bph,
+          bph: resultadoNivel!.bph,
+          desplazado: resultado!.bph * (parseFloat(th) || 1),
           th: parseFloat(th) || 1,
           trasegado: parseFloat(formDeTank(tank.id).trasegado) || 0,
         })),
@@ -279,7 +280,7 @@ export default function RegistroPage() {
             : `Desviación menor en el balance de masas: no cuadran ${Math.abs(b.residuo).toFixed(2)} Bls (menos de una pulgada).`,
       })
     }
-    const resultado = resultadosPorTank.find((r) => r.tank.id === tankId)?.resultado
+    const resultado = resultadosPorTank.find((r) => r.tank.id === tankId)?.resultadoNivel
     if (resultado) {
       const previas = lecturas.map((l) => l.tanques.find((t) => t.tanqueId === tankId)?.bph ?? 0)
       const salto = detectarSalto(previas, resultado.bph)
@@ -409,7 +410,7 @@ export default function RegistroPage() {
     try {
       const tanques: ILecturaTanque[] = resultadosPorTank
         .filter((r) => r.resultado)
-        .map(({ tank, resultado }) => ({
+        .map(({ tank, resultado, resultadoNivel }) => ({
           tanqueId: tank.id,
           mi: miPorTanque[tank.id] ?? tank.mi,
           mf: parseFloat(formDeTank(tank.id).mf) || 0,
@@ -417,10 +418,12 @@ export default function RegistroPage() {
           th: parseFloat(th) || 1,
           reductor: parseFloat(formDeTank(tank.id).reductor) || 0,
           aysPct: parseFloat(formDeTank(tank.id).aysPct) || 0,
-          bph: resultado!.bph,
-          bpd: resultado!.bpd,
-          aysBls: resultado!.aysBls,
-          netos: resultado!.netos,
+          // BPH/BPD/A&S/Netos por NIVEL (sin trasegado); el desplazado (con trasegado) va aparte.
+          bph: resultadoNivel!.bph,
+          bpd: resultadoNivel!.bpd,
+          aysBls: resultadoNivel!.aysBls,
+          netos: resultadoNivel!.netos,
+          desplazado: resultado!.bph * (parseFloat(th) || 1),
           ...((parseFloat(formDeTank(tank.id).trasegado) || 0) > 0 && { trasegado: parseFloat(formDeTank(tank.id).trasegado) }),
         }))
 
@@ -474,6 +477,8 @@ export default function RegistroPage() {
       const escrituras = Promise.all([
         addDoc(collection(db, 'evaluaciones', evalId, 'lecturas'), {
           hora: lecturas.length + 1,
+          // Quién tomó la lectura: el ciclo es del pozo y puede haber más de un operador (relevo de turno).
+          ...(user?.uid && { operadorId: user.uid }),
           timestamp: new Date(),
           tanques,
           ...(gas && { gas }),
@@ -675,7 +680,7 @@ export default function RegistroPage() {
                   </div>
                   {(parseFloat(form.trasegado) || 0) > 0 && (
                     <p data-testid={`bpd-trasegado-${tank.id}`}>
-                      BPD con trasegado (el que se guarda): <span className="text-slate-300 font-mono">{resultado.bpd.toFixed(2)}</span>
+                      Desplazado de la hora (nivel + trasegado): <span className="text-slate-300 font-mono">{(resultado.bph * (parseFloat(th) || 1)).toFixed(2)} Bls</span>
                     </p>
                   )}
                 </div>

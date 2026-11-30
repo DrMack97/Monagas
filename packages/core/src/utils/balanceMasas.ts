@@ -58,10 +58,15 @@ export interface LecturaTanqueBalance {
   tanqueId: string
   mi: number
   mf: number
-  /** Producción por hora tal como se guardó (Bls/h). */
+  /** Producción por hora tal como se guardó (Bls/h). En lecturas anteriores a la 1.0.12 ya incluye el trasegado. */
   bph: number
   /** Horas del intervalo. */
   th: number
+  /**
+   * Bls desplazados en el intervalo (nivel + trasegado). Desde la 1.0.12 el bph guardado es solo por nivel, así que el balance
+   * usa este valor; si falta (lectura vieja) se usa bph × horas.
+   */
+  desplazado?: number
   trasegado?: number
 }
 
@@ -122,7 +127,10 @@ export function balanceMasas(tanques: TanqueBalanceInput[], lecturas: LecturaBal
 
     const miInicial = entradas.length > 0 ? entradas[0].mi : tanque.mi
     const mfActual = entradas.length > 0 ? entradas[entradas.length - 1].mf : tanque.mi
-    const produccion = entradas.reduce((acc, e) => acc + (Number.isFinite(e.bph) && Number.isFinite(e.th) ? e.bph * e.th : 0), 0)
+    const produccion = entradas.reduce((acc, e) => {
+      if (typeof e.desplazado === 'number' && Number.isFinite(e.desplazado)) return acc + e.desplazado
+      return acc + (Number.isFinite(e.bph) && Number.isFinite(e.th) ? e.bph * e.th : 0)
+    }, 0)
     const trasegado = entradas.reduce((acc, e) => acc + positivo(e.trasegado), 0)
 
     const desplazamiento = miInicial * tanque.ft + produccion

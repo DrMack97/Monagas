@@ -75,14 +75,14 @@ describe('Registro — calculadora por tanque', () => {
     expect(within(s1).queryByRole('status')).not.toBeInTheDocument()
   })
 
-  it('CON trasegado el BPD que se guarda usa el volumen retirado, el mostrado sigue siendo el de nivel, y el aviso desaparece', async () => {
+  it('CON trasegado el BPD (mostrado y guardado) sigue siendo el de nivel; el trasegado cuenta aparte en el desplazado y el aviso desaparece', async () => {
     const [, s2] = renderConLecturas([lectura(0, 14)])
     await escribe(s2, 'Medida Final (pulg)', '1')
     await escribe(s2, 'Trasegado (Bls)', '70')
     // El BPD mostrado NO se mueve con el trasegado (requisito del cliente): por nivel, el tanque bajó → 0.00
     expect(bpd(s2)).toContain('0.00')
-    // (1 − 14) × 5.2 + 70 = 2.4 Bls en la hora → 57.60 BPD: la producción con trasegado, que es la que se guarda
-    expect(within(s2).getByTestId('bpd-trasegado-t2')).toHaveTextContent('57.60')
+    // (1 − 14) × 5.2 + 70 = 2.4 Bls desplazados en la hora (nivel + trasegado): se ve aparte y se guarda como `desplazado`
+    expect(within(s2).getByTestId('bpd-trasegado-t2')).toHaveTextContent('2.40 Bls')
     expect(within(s2).queryByRole('status')).not.toBeInTheDocument()
   })
 
@@ -94,7 +94,8 @@ describe('Registro — calculadora por tanque', () => {
     await waitFor(() => expect(addDocMock).toHaveBeenCalled())
     const [t1, t2] = addDocMock.mock.calls[0][1].tanques
     expect(t2).toMatchObject({ tanqueId: 't2', mi: 14, mf: 1, trasegado: 70 })
-    expect(t2.bpd).toBeCloseTo(57.6, 6)
+    expect(t2.bpd).toBe(0) // por nivel: el trasegado no entra en el BPD
+    expect(t2.desplazado).toBeCloseTo(2.4, 6)
     expect(t1).not.toHaveProperty('trasegado')
   })
 })

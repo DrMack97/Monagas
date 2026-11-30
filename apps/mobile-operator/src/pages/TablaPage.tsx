@@ -19,6 +19,7 @@ import { redondearAHoraEntera, horaEnteraTexto } from '@core/utils/hora'
 import { capacidadesZona } from '@core/constants/zonas'
 import { resumenTrasegado } from '@core/utils/trasegado'
 import { idsConHoraRepetida } from '@core/utils/horasDuplicadas'
+import { aysPorcentaje } from '@core/utils/aysPorcentaje'
 import LoadingSpinner from '../components/LoadingSpinner'
 import EmptyState from '../components/EmptyState'
 
@@ -115,7 +116,7 @@ export default function TablaPage() {
                     <th className="py-2 pl-3 pr-2 text-left font-medium sticky left-0 bg-slate-900">Hora</th>
                     <th className="py-2 px-2 font-medium">BPH (Bls)</th>
                     <th className="py-2 px-2 font-medium">BPD (Bls)</th>
-                    <th className="py-2 px-2 font-medium">A&amp;S (Bls)</th>
+                    <th className="py-2 px-2 font-medium">A&amp;S (%)</th>
                     <th className="py-2 px-2 font-medium">QG (MMSCFD)</th>
                     {netosEnLecturas && <th className="py-2 px-2 font-medium">Netos (Bls)</th>}
                     <th className="py-2 pl-2 pr-3 font-medium"><span className="sr-only">Acciones</span></th>
@@ -143,7 +144,7 @@ export default function TablaPage() {
                           </td>
                           <td className={num}>{fmt(suma('bph'))}</td>
                           <td className={num}>{fmt(suma('bpd'))}</td>
-                          <td className={num}>{fmt(suma('aysBls'))}</td>
+                          <td className={num}>{aysPorcentaje(l.tanques) === undefined ? '—' : fmt(aysPorcentaje(l.tanques)!, 1)}</td>
                           <td className={num}>{l.gas ? fmt(l.gas.qg, 2) : '—'}</td>
                           {netosEnLecturas && <td className={num}>{fmt(suma('netos'))}</td>}
                           <td className="py-2 pl-2 pr-3 text-right">

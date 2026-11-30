@@ -70,9 +70,12 @@ function momento(l: ILectura): Date {
   return aDate(l.timestamp as FechaFirestore) ?? new Date(0)
 }
 
-/** Producción registrada en una lectura (Bls): Σ por tanque de barriles/hora × horas del intervalo. */
+/**
+ * Desplazado de una lectura (Bls): Σ por tanque de lo desplazado en el intervalo (cambio de nivel + trasegado). Las lecturas
+ * anteriores a la 1.0.12 no guardaron `desplazado`: su bph ya incluía el trasegado, así que bph × horas es lo mismo.
+ */
 export function desplazadoDeLectura(l: ILectura): number {
-  return l.tanques.reduce((acc, t) => acc + num(t.bph) * num(t.th), 0)
+  return l.tanques.reduce((acc, t) => acc + (typeof t.desplazado === 'number' && Number.isFinite(t.desplazado) ? t.desplazado : num(t.bph) * num(t.th)), 0)
 }
 /** Barriles que los viajes de vacuum retiraron en esa lectura. */
 export function trasegadoDeLectura(l: ILectura): number {

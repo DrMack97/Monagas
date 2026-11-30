@@ -227,10 +227,20 @@ export interface ILecturaTanque {
   trasegado?: number
   /** AyS (%) con que se calculó la lectura. Las lecturas anteriores a la 1.0.9 no lo guardaron (se deduce de aysBls/bpd). */
   aysPct?: number
+  /**
+   * Caudal de ESTE intervalo por NIVEL del tanque (Bls/h y Bls/día), sin sumar el trasegado: es lo que el Operador ve y lo que
+   * se promedia y se reporta como BPH/BPD (corrección del 2026-11-30: el vacuum no debe alterar el BPD de su hora).
+   */
   bph: number
   bpd: number
   aysBls: number
   netos: number
+  /**
+   * Bls desplazados en el intervalo = cambio de nivel × factor + trasegado − reductor (≥ 0). A diferencia de bph/bpd SÍ suma lo
+   * que se llevó el vacuum: alimenta el Desplazado y el balance de masas. Las lecturas anteriores a la 1.0.12 no lo guardaron
+   * (su `bph` ya incluía el trasegado: ver desplazadoDeLectura).
+   */
+  desplazado?: number
 }
 
 export interface ILecturaGas {
@@ -311,6 +321,8 @@ export interface ILectura {
   operativos: ILecturaOp
   alertas?: string[]
   syncLocal?: boolean
+  /** uid del Operador que tomó la lectura (el ciclo es del pozo: puede haber más de un operador, p. ej. relevo de turno). */
+  operadorId?: string
   /**
    * Anulada por el Operador mientras la evaluación seguía EN_CURSO. Una lectura anulada NO se borra (queda como
    * constancia con sus valores originales) pero no cuenta en ningún cálculo, tabla, reporte ni Excel.

@@ -32,15 +32,15 @@ jest.mock('../../hooks/useLecturasEvaluacion', () => ({ useLecturasEvaluacion: (
 const crearEvaluacionMock = jest.fn()
 jest.mock('../../hooks/useEvaluacionActual', () => ({ useEvaluacionActual: (...a: unknown[]) => crearEvaluacionMock(...a) }))
 
-const tq = (tanqueId: string, mi: number, mf: number, bph: number, aysBls: number) => ({ tanqueId, mi, mf, dif: mf - mi, th: 1, reductor: 0, bph, bpd: bph * 24, aysBls, netos: 0 })
+const tq = (tanqueId: string, mi: number, mf: number, bph: number, aysBls: number) => ({ tanqueId, mi, mf, dif: mf - mi, th: 1, reductor: 0, bph, bpd: bph * 24, aysBls, netos: bph * 24 - aysBls })
 const gas = (qg: number) => ({ pf: 300, hw: 43.5, tGas: 90, gg: 0.65, diam: 3.25, meterRun: 3.826, beta: 0.85, Fc: 1, Fb: 1, Fg: 1, Ftf: 1, qg })
 const lectura = (hora: number, t2: ReturnType<typeof tq>, qg?: number) => ({
   id: `l${hora}`, hora, timestamp: new Date(2026, 10, 4, 8 + hora), operativos: { pCab: 540, pSep: 120 },
   tanques: [tq('t1', 0, 0, 0, 0), t2], ...(qg !== undefined ? { gas: gas(qg) } : {}),
 })
 const CICLO = [
-  lectura(1, tq('t2', 0, 1, 5.2, 1), 9.5),
-  lectura(2, tq('t2', 1, 3, 10.4, 2), 9.65),
+  lectura(1, tq('t2', 0, 1, 5.2, 12.48), 9.5),
+  lectura(2, tq('t2', 1, 3, 10.4, 24.96), 9.65),
 ]
 
 function renderHome(lecturas: unknown[] = CICLO, evalId: string | null = 'ev1') {
@@ -59,7 +59,9 @@ describe('Home del Operador — mini-dashboard (requisito 2)', () => {
     expect(within(tarjeta('QG')).getByText('9.65')).toBeInTheDocument()
     expect(within(tarjeta('BPH')).getByText('10.40')).toBeInTheDocument()
     expect(within(tarjeta('BPD')).getByText('249.60')).toBeInTheDocument()
-    expect(within(tarjeta('A&S')).getByText('2.00')).toBeInTheDocument()
+    // A&S como porcentaje (el que digita el Operador): 24.96 ÷ 249.6 = 10 %
+    expect(within(tarjeta('A&S')).getByText('10.0')).toBeInTheDocument()
+    expect(within(tarjeta('A&S')).getByText('%')).toBeInTheDocument()
     // existencia: 3 pulg × 5.2 = 15.60 Bls (+ tanque 1 en 0); desplazado: 5.2 + 10.4 = 15.60 (arranca en 0 pulg)
     expect(within(tarjeta('Trasegable')).getByText('15.60')).toBeInTheDocument()
     expect(within(tarjeta('Desplazado total')).getByText('15.60')).toBeInTheDocument()
